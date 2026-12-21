@@ -14,7 +14,7 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
  */
 function vetter_uninstall_site() {
 	wp_clear_scheduled_hook( 'vetter_refresh' );
-	foreach ( array( 'vetter_settings', 'vetter_status', 'vetter_refused', 'vetter_file' ) as $vetter_option ) {
+	foreach ( array( 'vetter_settings', 'vetter_status', 'vetter_refused', 'vetter_stats', 'vetter_file' ) as $vetter_option ) {
 		delete_option( $vetter_option );
 	}
 
@@ -24,7 +24,7 @@ function vetter_uninstall_site() {
 		return;
 	}
 	$vetter_files = array_merge(
-		array( $vetter_dir . '/index.php', $vetter_dir . '/.htaccess', $vetter_dir . '/refused.count' ),
+		array( $vetter_dir . '/index.php', $vetter_dir . '/.htaccess', $vetter_dir . '/refused.count', $vetter_dir . '/refused.log', $vetter_dir . '/fold.lock' ),
 		(array) glob( $vetter_dir . '/list*.bin' ),
 		(array) glob( $vetter_dir . '/*.tmp' ),
 		(array) glob( $vetter_dir . '/*.fold' )

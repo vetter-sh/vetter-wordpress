@@ -16,7 +16,8 @@ class Vetter_Plugin {
 
 	const OPTION   = 'vetter_settings';
 	const STATUS   = 'vetter_status';
-	const REFUSED  = 'vetter_refused';
+	const REFUSED  = 'vetter_refused'; // 1.0.0/1.0.1 total, folded into STATS.
+	const STATS    = 'vetter_stats';
 	const CRON     = 'vetter_refresh';
 	const MAX_AGE  = 7 * DAY_IN_SECONDS;  // Stop blocking when the list is older than this.
 	const LAZY_AGE = 2 * HOUR_IN_SECONDS; // Queue a refresh when the list is older than this.
@@ -136,8 +137,12 @@ class Vetter_Plugin {
 		$method   = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_key( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
 		$is_post  = ! in_array( $method, array( 'GET', 'HEAD', 'OPTIONS' ), true );
 		$xmlrpc   = defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST;
-		if ( 'site' === $settings['scope'] || $is_post || $xmlrpc ) {
-			self::enforce();
+		if ( $xmlrpc ) {
+			self::enforce( 'xmlrpc' );
+		} elseif ( $is_post ) {
+			self::enforce( 'form' );
+		} elseif ( 'site' === $settings['scope'] ) {
+			self::enforce( 'page' );
 		}
 	}
 
@@ -146,7 +151,7 @@ class Vetter_Plugin {
 	 */
 	public static function check_login_page() {
 		if ( ! self::exempt_request() ) {
-			self::enforce();
+			self::enforce( 'login' );
 		}
 	}
 
@@ -158,20 +163,22 @@ class Vetter_Plugin {
 	 */
 	public static function check_authenticate( $user ) {
 		if ( ! self::exempt_request() ) {
-			self::enforce();
+			self::enforce( 'login' );
 		}
 		return $user;
 	}
 
 	/**
 	 * Refuse the request if the visitor's address is listed.
+	 *
+	 * @param string $kind What the request was: login, xmlrpc, form or page.
 	 */
-	public static function enforce() {
+	public static function enforce( $kind = 'form' ) {
 		$ip = self::client_ip();
 		if ( ! self::is_blocked( $ip ) ) {
 			return;
 		}
-		self::count_refused();
+		self::log_refused( $ip, $kind );
 
 		// Translations load at init; requests refused before that get the English text.
 		$translate = did_action( 'init' ) > 0;
@@ -195,83 +202,171 @@ class Vetter_Plugin {
 	}
 
 	/**
-	 * Count a refused request without touching the database: one byte appended to a small file.
-	 * The hourly refresh folds it into the stored total (see fold_refused()).
+	 * Kinds of refused request, as stored in the log.
+	 *
+	 * @return array<string, string> kind => label
 	 */
-	private static function count_refused() {
-		$file = self::counter_path();
+	public static function kinds() {
+		return array(
+			'login'  => __( 'Login page or login', 'vetter' ),
+			'xmlrpc' => __( 'XML-RPC', 'vetter' ),
+			'form'   => __( 'Form post or API change', 'vetter' ),
+			'page'   => __( 'Page view', 'vetter' ),
+		);
+	}
+
+	/**
+	 * Note a refused request without touching the database: one short line appended to a log
+	 * file in the plugin's uploads folder. Stats are built from it when an admin looks
+	 * (settings page, dashboard widget) and by the hourly job.
+	 *
+	 * @param string $ip   Refused address.
+	 * @param string $kind login, xmlrpc, form or page.
+	 */
+	private static function log_refused( $ip, $kind ) {
+		$file = self::log_path();
 		if ( ! is_dir( dirname( $file ) ) ) {
 			return;
 		}
-		// Hard cap: if cron never folds the file, stop growing it at 1 MB (about a million requests).
-		if ( is_file( $file ) && (int) filesize( $file ) >= MB_IN_BYTES ) {
+		// Hard cap: if nothing folds the log, stop growing it at 2 MB (about 50,000 requests).
+		if ( is_file( $file ) && (int) filesize( $file ) >= 2 * MB_IN_BYTES ) {
 			return;
 		}
-		@file_put_contents( $file, '.', FILE_APPEND | LOCK_EX ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- best effort, never break the 403.
+		// Plain keys, no translated labels: this can run before translations load.
+		$line = time() . ' ' . ( in_array( $kind, array( 'login', 'xmlrpc', 'form', 'page' ), true ) ? $kind : 'form' ) . ' ' . $ip . "\n";
+		@file_put_contents( $file, $line, FILE_APPEND | LOCK_EX ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- best effort, never break the 403.
 	}
 
 	/**
-	 * Where refused requests are counted until the next fold.
+	 * Where refused requests are logged until the next fold.
 	 *
 	 * @return string
 	 */
-	private static function counter_path() {
-		return dirname( self::list_path() ) . '/refused.count';
+	private static function log_path() {
+		return dirname( self::list_path() ) . '/refused.log';
 	}
 
 	/**
-	 * Requests refused so far (stored total plus not yet folded).
+	 * Refused-request stats: total, per day (site time zone) and the 50 most recent.
+	 * Folds the pending log first.
 	 *
-	 * @return int
+	 * @return array{total:int, today:int, week:int, recent:array, since:int}
 	 */
-	public static function refused_total() {
-		$file = self::counter_path();
-		clearstatcache( true, $file );
-		return (int) get_option( self::REFUSED, 0 ) + ( is_file( $file ) ? (int) filesize( $file ) : 0 );
+	public static function stats() {
+		self::fold_log();
+		$stats = get_option( self::STATS, array() );
+		$stats = is_array( $stats ) ? $stats : array();
+		$days  = isset( $stats['days'] ) && is_array( $stats['days'] ) ? $stats['days'] : array();
+		$week  = 0;
+		for ( $i = 0; $i < 7; $i++ ) {
+			$key   = wp_date( 'Y-m-d', time() - $i * DAY_IN_SECONDS );
+			$week += isset( $days[ $key ] ) ? (int) $days[ $key ] : 0;
+		}
+		$today  = wp_date( 'Y-m-d' );
+		$status = self::status();
+		return array(
+			'total'  => isset( $stats['total'] ) ? (int) $stats['total'] : 0,
+			'today'  => isset( $days[ $today ] ) ? (int) $days[ $today ] : 0,
+			'week'   => $week,
+			'recent' => isset( $stats['recent'] ) && is_array( $stats['recent'] ) ? $stats['recent'] : array(),
+			'since'  => (int) $status['refused_since'],
+		);
 	}
 
 	/**
-	 * Move the file count into the stored total. Rename first, so requests refused meanwhile
-	 * start a new file instead of being lost.
+	 * Move the pending log into the stored stats. Only one fold runs at a time (lock file);
+	 * the log is renamed first, so requests refused meanwhile start a new file.
 	 */
-	private static function fold_refused() {
-		$file = self::counter_path();
-		if ( ! is_file( $file ) ) {
+	private static function fold_log() {
+		$file = self::log_path();
+		$old  = dirname( $file ) . '/refused.count'; // 1.0.1 counter: one byte per request.
+		if ( ! is_file( $file ) && ! is_file( $old ) && ! get_option( self::REFUSED ) ) {
 			return;
 		}
-		$tmp = $file . '.' . wp_generate_password( 8, false ) . '.fold';
-		if ( ! rename( $file, $tmp ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- atomic handover.
+		if ( ! is_dir( dirname( $file ) ) ) {
 			return;
 		}
-		// Wait for any request still appending to the renamed file, then count it.
-		$handle = fopen( $tmp, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- lock before counting.
-		if ( $handle ) {
-			flock( $handle, LOCK_EX );
-			clearstatcache( true, $tmp );
-			$n = (int) filesize( $tmp );
-			flock( $handle, LOCK_UN );
-			fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- paired with fopen above.
-		} else {
-			$n = 0;
+		$lock = @fopen( dirname( $file ) . '/fold.lock', 'c' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- serialises folds; a read-only folder must not warn admins.
+		if ( ! $lock || ! flock( $lock, LOCK_EX | LOCK_NB ) ) {
+			if ( $lock ) {
+				fclose( $lock ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- paired with fopen.
+			}
+			return; // Another request is folding right now.
 		}
-		wp_delete_file( $tmp );
-		if ( $n > 0 ) {
-			self::add_refused( $n );
-		}
-	}
 
-	/**
-	 * Add to the stored total in one atomic statement, so two folds at once cannot lose counts.
-	 *
-	 * @param int $n Requests to add.
-	 */
-	private static function add_refused( $n ) {
-		global $wpdb;
-		add_option( self::REFUSED, 0, '', false ); // No-op when it exists.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- atomic increment; cache cleared below.
-		$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = CAST(option_value AS UNSIGNED) + %d WHERE option_name = %s", (int) $n, self::REFUSED ) );
-		wp_cache_delete( self::REFUSED, 'options' );
-		wp_cache_delete( 'notoptions', 'options' );
+		$stats  = get_option( self::STATS, array() );
+		$stats  = is_array( $stats ) ? $stats : array();
+		$total  = isset( $stats['total'] ) ? (int) $stats['total'] : 0;
+		$days   = isset( $stats['days'] ) && is_array( $stats['days'] ) ? $stats['days'] : array();
+		$recent = isset( $stats['recent'] ) && is_array( $stats['recent'] ) ? $stats['recent'] : array();
+
+		// Carry over totals from 1.0.0 / 1.0.1 (deleted only after the new stats are saved).
+		$total += (int) get_option( self::REFUSED, 0 );
+		if ( is_file( $old ) ) {
+			clearstatcache( true, $old );
+			$total += (int) filesize( $old );
+		}
+
+		if ( is_file( $file ) ) {
+			$tmp = $file . '.' . wp_generate_password( 8, false ) . '.fold';
+			if ( rename( $file, $tmp ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- atomic handover.
+				$handle = fopen( $tmp, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- read the renamed log.
+				if ( $handle ) {
+					flock( $handle, LOCK_SH ); // Waits for a request still appending to it.
+					$kinds = self::kinds();
+					while ( false !== ( $line = fgets( $handle, 256 ) ) ) { // phpcs:ignore WordPress.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- line loop.
+						$parts = explode( ' ', trim( $line ) );
+						if ( 3 !== count( $parts ) || ! ctype_digit( $parts[0] ) || ! isset( $kinds[ $parts[1] ] ) || ! Vetter_List::isIp( $parts[2] ) ) {
+							continue;
+						}
+						$time = (int) $parts[0];
+						$day  = wp_date( 'Y-m-d', $time );
+						$days[ $day ] = ( isset( $days[ $day ] ) ? (int) $days[ $day ] : 0 ) + 1;
+						++$total;
+						$recent[] = array( $time, $parts[2], $parts[1] );
+						if ( count( $recent ) > 200 ) {
+							usort(
+								$recent,
+								function ( $a, $b ) {
+									return $b[0] - $a[0];
+								}
+							);
+							$recent = array_slice( $recent, 0, 50 );
+						}
+					}
+					flock( $handle, LOCK_UN );
+					fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- paired with fopen.
+				}
+				wp_delete_file( $tmp );
+			}
+		}
+
+		// Keep 8 days of daily counts and the 50 most recent refusals, newest first.
+		krsort( $days );
+		$days = array_slice( $days, 0, 8, true );
+		usort(
+			$recent,
+			function ( $a, $b ) {
+				return $b[0] - $a[0];
+			}
+		);
+		$recent = array_slice( $recent, 0, 50 );
+
+		update_option(
+			self::STATS,
+			array(
+				'total'  => $total,
+				'days'   => $days,
+				'recent' => $recent,
+			),
+			false
+		);
+		delete_option( self::REFUSED );
+		if ( is_file( $old ) ) {
+			wp_delete_file( $old );
+		}
+		flock( $lock, LOCK_UN );
+		fclose( $lock ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- paired with fopen.
 	}
 
 	/**
@@ -439,7 +534,7 @@ class Vetter_Plugin {
 		if ( empty( $settings['enabled'] ) || self::disabled() ) {
 			return false;
 		}
-		self::fold_refused();
+		self::fold_log();
 		$url                    = self::list_url();
 		$status['attempted_at'] = time();
 
@@ -589,7 +684,6 @@ class Vetter_Plugin {
 		if ( ! wp_next_scheduled( self::CRON ) ) {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', self::CRON );
 		}
-		add_option( self::REFUSED, 0, '', false );
 	}
 
 	/**

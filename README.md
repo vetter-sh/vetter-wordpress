@@ -31,8 +31,10 @@ Then open **Settings › Vetter**, tick **Enable Vetter** and save. The list dow
 | Allow list | Never blocked. One IP or CIDR per line, `#` comments. Local and private addresses are never blocked. |
 | Client IP | `REMOTE_ADDR` (default), Cloudflare `CF-Connecting-IP`, `X-Forwarded-For` or `X-Real-IP`. Headers are only trusted when the connection comes from the proxy itself: Cloudflare's published ranges for `CF-Connecting-IP`, a local or private address for the other two (for `X-Forwarded-For`, the right-most address that is not your proxy or Cloudflare). Otherwise `REMOTE_ADDR` is used, so visitors cannot fake their address. |
 
-The status table shows entries loaded, when the list was generated and last checked, the last error,
-requests refused, and your own address (with a warning if it is listed).
+The status box (always shown, and it says so when Vetter is off) shows requests refused today, in the last
+7 days and in total, entries loaded, when the list was generated and last checked, the last error, and your
+own IP (with a warning if it is listed). Below it, the 50 most recent blocks: time, IP, what it tried, and a
+link to why the IP is listed. Administrators also get a Dashboard widget.
 
 ## How it works
 
@@ -40,8 +42,9 @@ requests refused, and your own address (with a warning if it is listed).
   cost one 304. If cron has not run for 2 hours, a refresh is queued (never during a visitor's request).
 - The list is stored as sorted, merged binary ranges in `wp-content/uploads/vetter/` under a random, unguessable file name
   (about 250 KB for 10,000 entries). A lookup is a binary search: no database queries.
-- Refused requests are counted by appending one byte to a small file (no database write per request);
-  the hourly job adds it to the stored total.
+- Refused requests are logged by appending one short line to a small file (no database write per request,
+  capped at 2 MB); the hourly job, the settings page and the dashboard widget fold it into the stored stats
+  (daily counts for 8 days, total, 50 most recent).
 - Fails open: a failed download keeps the previous list; a list older than 7 days pauses blocking.
 - Refused requests get HTTP 403 with a short page explaining how to check the address and ask for delisting.
 
