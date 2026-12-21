@@ -29,7 +29,7 @@ Then open **Settings › Vetter**, tick **Enable Vetter** and save. The list dow
 | Custom list URL | Your [Vetter Pro](https://vetter.sh/pro.html) list URL, or any https list with one IP or CIDR per line. |
 | Protect | Logins and forms (recommended) or Whole site. |
 | Allow list | Never blocked. One IP or CIDR per line, `#` comments. Local and private addresses are never blocked. |
-| Client IP | `REMOTE_ADDR` (default), Cloudflare `CF-Connecting-IP`, `X-Forwarded-For` (first address) or `X-Real-IP`. Change only if you are behind a proxy or CDN: a wrong choice lets visitors fake their address. |
+| Client IP | `REMOTE_ADDR` (default), Cloudflare `CF-Connecting-IP`, `X-Forwarded-For` or `X-Real-IP`. Headers are only trusted when the connection comes from the proxy itself: Cloudflare's published ranges for `CF-Connecting-IP`, a local or private address for the other two (for `X-Forwarded-For`, the right-most address that is not your proxy or Cloudflare). Otherwise `REMOTE_ADDR` is used, so visitors cannot fake their address. |
 
 The status table shows entries loaded, when the list was generated and last checked, the last error,
 requests refused, and your own address (with a warning if it is listed).
@@ -38,8 +38,10 @@ requests refused, and your own address (with a warning if it is listed).
 
 - Hourly WP-Cron job downloads the list with `If-None-Match` / `If-Modified-Since`, so unchanged lists
   cost one 304. If cron has not run for 2 hours, a refresh is queued (never during a visitor's request).
-- The list is stored as sorted, merged binary ranges in `wp-content/uploads/vetter/list.bin`
+- The list is stored as sorted, merged binary ranges in `wp-content/uploads/vetter/` under a random, unguessable file name
   (about 250 KB for 10,000 entries). A lookup is a binary search: no database queries.
+- Refused requests are counted by appending one byte to a small file (no database write per request);
+  the hourly job adds it to the stored total.
 - Fails open: a failed download keeps the previous list; a list older than 7 days pauses blocking.
 - Refused requests get HTTP 403 with a short page explaining how to check the address and ask for delisting.
 
@@ -48,6 +50,15 @@ requests refused, and your own address (with a warning if it is listed).
 Logins and form posts are never cached, so the default mode works with any cache. In Whole-site mode,
 pages served by a full-page cache (caching plugin, web server, CDN) never reach PHP. To block those too,
 use the list at the web server or firewall: [vetter.sh/setup](https://vetter.sh/setup/).
+
+### Shared private networks
+
+X-Forwarded-For and X-Real-IP are trusted from any local or private IP by default. To trust only your
+proxy's exact IPs, add to `wp-config.php`:
+
+```php
+define( 'VETTER_TRUSTED_PROXIES', '10.0.0.5, 10.0.0.6' );
+```
 
 ## Emergency off
 

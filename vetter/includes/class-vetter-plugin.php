@@ -20,6 +20,14 @@ class Vetter_Plugin {
 	const CRON     = 'vetter_refresh';
 	const MAX_AGE  = 7 * DAY_IN_SECONDS;  // Stop blocking when the list is older than this.
 	const LAZY_AGE = 2 * HOUR_IN_SECONDS; // Queue a refresh when the list is older than this.
+	const MAX_BYTES   = 8 * MB_IN_BYTES;    // Refuse downloads larger than this (the largest Vetter list is under 1 MB).
+	const MAX_ENTRIES = 200000;             // Refuse lists with more entries than this.
+
+	/**
+	 * Cloudflare edge ranges (https://www.cloudflare.com/ips/). The CF-Connecting-IP header is only
+	 * trusted on requests that arrive from these addresses.
+	 */
+	const CLOUDFLARE = "173.245.48.0/20\n103.21.244.0/22\n103.22.200.0/22\n103.31.4.0/22\n141.101.64.0/18\n108.162.192.0/18\n190.93.240.0/20\n188.114.96.0/20\n197.234.240.0/22\n198.41.128.0/17\n162.158.0.0/15\n104.16.0.0/13\n104.24.0.0/14\n172.64.0.0/13\n131.0.72.0/22\n2400:cb00::/32\n2606:4700::/32\n2803:f800::/32\n2405:b500::/32\n2405:8100::/32\n2a06:98c0::/29\n2c0f:f248::/32";
 
 	/**
 	 * Built-in lists. Keys are stored in settings; labels are shown in the admin.
@@ -32,7 +40,7 @@ class Vetter_Plugin {
 			'all-30d'      => array( __( 'All attacks, last 30 days', 'vetter' ), 'https://vetter.sh/lists/vetter-all-30d.txt' ),
 			'wordpress-7d' => array( __( 'WordPress attacks only, last 7 days', 'vetter' ), 'https://vetter.sh/lists/vetter-wordpress-7d.txt' ),
 			'web-7d'       => array( __( 'Website attacks only, last 7 days', 'vetter' ), 'https://vetter.sh/lists/vetter-web-7d.txt' ),
-			'custom'       => array( __( 'Custom URL (Vetter Pro or your own)', 'vetter' ), '' ),
+			'custom'       => array( __( 'Vetter Pro list (paste your URL)', 'vetter' ), '' ),
 		);
 	}
 
@@ -88,9 +96,9 @@ class Vetter_Plugin {
 		if ( empty( $settings['enabled'] ) ) {
 			return;
 		}
-		// Whole-site mode, xmlrpc.php and every non-GET request: first thing at init, before
-		// themes and other plugins handle the request.
-		add_action( 'init', array( __CLASS__, 'early_check' ), 0 );
+		// Whole-site mode, xmlrpc.php and every non-GET request: as early as a plugin can run,
+		// before themes and other plugins handle the request.
+		add_action( 'plugins_loaded', array( __CLASS__, 'early_check' ), 0 );
 		// Login screens: wp-login.php on any method.
 		add_action( 'login_init', array( __CLASS__, 'check_login_page' ), 0 );
 		// Logins that do not go through wp-login.php (shop account pages, REST application passwords...).
@@ -108,17 +116,13 @@ class Vetter_Plugin {
 	}
 
 	/**
-	 * Requests that are never checked: WP-CLI, cron, the server calling itself.
+	 * Requests that are never checked: WP-CLI and cron. (The server calling itself comes from a
+	 * local address, which is never blocked.)
 	 *
 	 * @return bool
 	 */
 	private static function exempt_request() {
-		if ( ( defined( 'WP_CLI' ) && WP_CLI ) || wp_doing_cron() ) {
-			return true;
-		}
-		$remote = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
-		$server = isset( $_SERVER['SERVER_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SERVER_ADDR'] ) ) : '';
-		return '' !== $remote && $remote === $server;
+		return ( defined( 'WP_CLI' ) && WP_CLI ) || wp_doing_cron();
 	}
 
 	/**
@@ -167,23 +171,107 @@ class Vetter_Plugin {
 		if ( ! self::is_blocked( $ip ) ) {
 			return;
 		}
-		update_option( self::REFUSED, (int) get_option( self::REFUSED, 0 ) + 1, false );
+		self::count_refused();
+
+		// Translations load at init; requests refused before that get the English text.
+		$translate = did_action( 'init' ) > 0;
+		$title     = $translate ? __( 'Access denied', 'vetter' ) : 'Access denied';
+		/* translators: %s: visitor IP address */
+		$line1 = $translate ? __( 'Your IP address (%s) is on the Vetter blocklist used by this site.', 'vetter' ) : 'Your IP address (%s) is on the Vetter blocklist used by this site.';
+		$line2 = $translate ? __( 'If you think this is a mistake, check it at <a href="https://vetter.sh">vetter.sh</a> and email <a href="mailto:delist@vetter.sh">delist@vetter.sh</a>.', 'vetter' ) : 'If you think this is a mistake, check it at <a href="https://vetter.sh">vetter.sh</a> and email <a href="mailto:delist@vetter.sh">delist@vetter.sh</a>.';
 
 		status_header( 403 );
 		nocache_headers();
 		header( 'Content-Type: text/html; charset=utf-8' );
 		header( 'X-Robots-Tag: noindex' );
+		header( 'X-Content-Type-Options: nosniff' );
 		printf(
 			'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>%1$s</title><body style="font:16px/1.5 system-ui,sans-serif;max-width:40em;margin:4em auto;padding:0 1em"><h1>%1$s</h1><p>%2$s</p><p>%3$s</p></body>',
-			esc_html__( 'Access denied', 'vetter' ),
-			/* translators: %s: visitor IP address */
-			esc_html( sprintf( __( 'Your IP address (%s) is on the Vetter blocklist used by this site.', 'vetter' ), $ip ) ),
-			wp_kses(
-				__( 'If you think this is a mistake, check it at <a href="https://vetter.sh">vetter.sh</a> and email <a href="mailto:delist@vetter.sh">delist@vetter.sh</a>.', 'vetter' ),
-				array( 'a' => array( 'href' => array() ) )
-			)
+			esc_html( $title ),
+			esc_html( sprintf( $line1, $ip ) ),
+			wp_kses( $line2, array( 'a' => array( 'href' => array() ) ) )
 		);
 		exit;
+	}
+
+	/**
+	 * Count a refused request without touching the database: one byte appended to a small file.
+	 * The hourly refresh folds it into the stored total (see fold_refused()).
+	 */
+	private static function count_refused() {
+		$file = self::counter_path();
+		if ( ! is_dir( dirname( $file ) ) ) {
+			return;
+		}
+		// Hard cap: if cron never folds the file, stop growing it at 1 MB (about a million requests).
+		if ( is_file( $file ) && (int) filesize( $file ) >= MB_IN_BYTES ) {
+			return;
+		}
+		@file_put_contents( $file, '.', FILE_APPEND | LOCK_EX ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- best effort, never break the 403.
+	}
+
+	/**
+	 * Where refused requests are counted until the next fold.
+	 *
+	 * @return string
+	 */
+	private static function counter_path() {
+		return dirname( self::list_path() ) . '/refused.count';
+	}
+
+	/**
+	 * Requests refused so far (stored total plus not yet folded).
+	 *
+	 * @return int
+	 */
+	public static function refused_total() {
+		$file = self::counter_path();
+		clearstatcache( true, $file );
+		return (int) get_option( self::REFUSED, 0 ) + ( is_file( $file ) ? (int) filesize( $file ) : 0 );
+	}
+
+	/**
+	 * Move the file count into the stored total. Rename first, so requests refused meanwhile
+	 * start a new file instead of being lost.
+	 */
+	private static function fold_refused() {
+		$file = self::counter_path();
+		if ( ! is_file( $file ) ) {
+			return;
+		}
+		$tmp = $file . '.' . wp_generate_password( 8, false ) . '.fold';
+		if ( ! rename( $file, $tmp ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- atomic handover.
+			return;
+		}
+		// Wait for any request still appending to the renamed file, then count it.
+		$handle = fopen( $tmp, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- lock before counting.
+		if ( $handle ) {
+			flock( $handle, LOCK_EX );
+			clearstatcache( true, $tmp );
+			$n = (int) filesize( $tmp );
+			flock( $handle, LOCK_UN );
+			fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- paired with fopen above.
+		} else {
+			$n = 0;
+		}
+		wp_delete_file( $tmp );
+		if ( $n > 0 ) {
+			self::add_refused( $n );
+		}
+	}
+
+	/**
+	 * Add to the stored total in one atomic statement, so two folds at once cannot lose counts.
+	 *
+	 * @param int $n Requests to add.
+	 */
+	private static function add_refused( $n ) {
+		global $wpdb;
+		add_option( self::REFUSED, 0, '', false ); // No-op when it exists.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- atomic increment; cache cleared below.
+		$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = CAST(option_value AS UNSIGNED) + %d WHERE option_name = %s", (int) $n, self::REFUSED ) );
+		wp_cache_delete( self::REFUSED, 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
 	}
 
 	/**
@@ -196,8 +284,7 @@ class Vetter_Plugin {
 		if ( ! Vetter_List::isIp( $ip ) || Vetter_List::isLocal( $ip ) ) {
 			return false;
 		}
-		$settings = self::settings();
-		if ( '' !== trim( $settings['allow'] ) && Vetter_List::contains( Vetter_List::packText( $settings['allow'] ), $ip ) ) {
+		if ( self::is_allowed( $ip ) ) {
 			return false;
 		}
 		$status = self::status();
@@ -208,26 +295,91 @@ class Vetter_Plugin {
 	}
 
 	/**
+	 * Is the address on the owner's allow list?
+	 *
+	 * @param string $ip Address.
+	 * @return bool
+	 */
+	public static function is_allowed( $ip ) {
+		static $packed = null;
+		if ( null === $packed ) {
+			$settings = self::settings();
+			$packed   = '' === trim( $settings['allow'] ) ? '' : Vetter_List::packText( $settings['allow'] );
+		}
+		return '' !== $packed && Vetter_List::contains( $packed, $ip );
+	}
+
+	/**
+	 * Is the connecting address a proxy we may take X-Forwarded-For / X-Real-IP from?
+	 * Default: any local or private address. Define VETTER_TRUSTED_PROXIES in wp-config.php
+	 * (IPs or CIDR ranges, comma separated) to trust only those, e.g. on a shared private network.
+	 *
+	 * @param string $ip Connecting address.
+	 * @return bool
+	 */
+	private static function is_trusted_proxy( $ip ) {
+		static $packed = null;
+		if ( ! defined( 'VETTER_TRUSTED_PROXIES' ) ) {
+			return Vetter_List::isLocal( $ip );
+		}
+		if ( null === $packed ) {
+			$packed = Vetter_List::packText( (string) VETTER_TRUSTED_PROXIES );
+		}
+		return Vetter_List::contains( $packed, $ip );
+	}
+
+	/**
 	 * Visitor address according to the "Client IP" setting.
+	 *
+	 * Proxy headers can be forged by anyone, so they are only read when the connection itself
+	 * comes from the proxy: Cloudflare's published ranges for CF-Connecting-IP, a local or private
+	 * address (a reverse proxy on the same host or network) for X-Forwarded-For and X-Real-IP.
+	 * Otherwise the connecting address (REMOTE_ADDR) is used.
 	 *
 	 * @return string
 	 */
 	public static function client_ip() {
-		$settings = self::settings();
-		$headers  = array(
-			'cloudflare' => 'HTTP_CF_CONNECTING_IP',
-			'xff'        => 'HTTP_X_FORWARDED_FOR',
-			'x_real_ip'  => 'HTTP_X_REAL_IP',
-		);
-		$ip = '';
-		if ( isset( $headers[ $settings['ip_source'] ], $_SERVER[ $headers[ $settings['ip_source'] ] ] ) ) {
-			$raw = sanitize_text_field( wp_unslash( $_SERVER[ $headers[ $settings['ip_source'] ] ] ) );
-			$ip  = trim( explode( ',', $raw )[0] );
+		$remote = isset( $_SERVER['REMOTE_ADDR'] ) ? trim( sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) ) : '';
+		if ( ! Vetter_List::isIp( $remote ) ) {
+			return '';
 		}
-		if ( ! Vetter_List::isIp( $ip ) && isset( $_SERVER['REMOTE_ADDR'] ) ) {
-			$ip = sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) );
+		$source = self::settings()['ip_source'];
+		$header = '';
+
+		if ( 'cloudflare' === $source && self::is_cloudflare( $remote ) && isset( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) {
+			$header = trim( sanitize_text_field( wp_unslash( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) );
+		} elseif ( 'x_real_ip' === $source && self::is_trusted_proxy( $remote ) && isset( $_SERVER['HTTP_X_REAL_IP'] ) ) {
+			$header = trim( sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_REAL_IP'] ) ) );
+		} elseif ( 'xff' === $source && self::is_trusted_proxy( $remote ) && isset( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) {
+			// Proxies append to the right; only the right-hand side is trustworthy. Take the
+			// right-most address that is not one of our own proxies (local) or Cloudflare.
+			$hops = array_reverse( array_map( 'trim', explode( ',', sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) ) ) );
+			foreach ( $hops as $hop ) {
+				if ( ! Vetter_List::isIp( $hop ) ) {
+					break; // Garbage in the chain: stop rather than trust anything further left.
+				}
+				$header = $hop;
+				if ( ! self::is_trusted_proxy( $hop ) && ! Vetter_List::isLocal( $hop ) && ! self::is_cloudflare( $hop ) ) {
+					break;
+				}
+			}
 		}
-		return Vetter_List::isIp( $ip ) ? $ip : '';
+
+		return Vetter_List::isIp( $header ) ? $header : $remote;
+	}
+
+	/**
+	 * Is the address one of Cloudflare's edge servers?
+	 *
+	 * @param string $ip Address.
+	 * @return bool
+	 */
+	private static function is_cloudflare( $ip ) {
+		static $packed = null;
+		if ( null === $packed ) {
+			$packed = Vetter_List::packText( self::CLOUDFLARE );
+		}
+		return Vetter_List::contains( $packed, $ip );
 	}
 
 	/**
@@ -251,17 +403,24 @@ class Vetter_Plugin {
 	 */
 	public static function list_path() {
 		$upload = wp_upload_dir( null, false );
-		return trailingslashit( $upload['basedir'] ) . 'vetter/list.bin';
+		$name   = (string) get_option( 'vetter_file', '' );
+		if ( ! preg_match( '/^list-[a-z0-9]{24}\.bin$/', $name ) ) {
+			// Unguessable name: a Vetter Pro list is paid data and must not be fetchable from uploads.
+			$name = 'list-' . strtolower( wp_generate_password( 24, false ) ) . '.bin';
+			update_option( 'vetter_file', $name, false );
+		}
+		return trailingslashit( $upload['basedir'] ) . 'vetter/' . $name;
 	}
 
 	/**
 	 * Packed list contents ('' when missing).
 	 *
+	 * @param bool $reset Read the file again (after a new list was written).
 	 * @return string
 	 */
-	public static function read_list() {
+	public static function read_list( $reset = false ) {
 		static $packed = null;
-		if ( null === $packed ) {
+		if ( null === $packed || $reset ) {
 			$path   = self::list_path();
 			$packed = is_readable( $path ) ? (string) file_get_contents( $path ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
 		}
@@ -280,11 +439,12 @@ class Vetter_Plugin {
 		if ( empty( $settings['enabled'] ) || self::disabled() ) {
 			return false;
 		}
+		self::fold_refused();
 		$url                    = self::list_url();
 		$status['attempted_at'] = time();
 
 		if ( ! wp_http_validate_url( $url ) || 0 !== strpos( $url, 'https://' ) ) {
-			$status['error'] = __( 'The list URL must start with https://', 'vetter' );
+			$status['error'] = __( 'The list URL must be a public https:// address.', 'vetter' );
 			update_option( self::STATUS, $status, false );
 			return false;
 		}
@@ -302,11 +462,12 @@ class Vetter_Plugin {
 		$response = wp_safe_remote_get(
 			$url,
 			array(
-				'timeout'     => 15,
-				'redirection' => 3,
-				'user-agent'  => 'Vetter-WordPress/' . VETTER_VERSION . ' (+https://vetter.sh)',
-				'headers'     => $headers,
-				'sslverify'   => true,
+				'timeout'             => 15,
+				'redirection'         => 0,
+				'limit_response_size' => self::MAX_BYTES,
+				'user-agent'          => 'Vetter-WordPress/' . VETTER_VERSION . ' (+https://vetter.sh)',
+				'headers'             => $headers,
+				'sslverify'           => true,
 			)
 		);
 
@@ -332,9 +493,16 @@ class Vetter_Plugin {
 			return ! empty( $status['fetched_at'] );
 		}
 
-		$parsed = Vetter_List::parse( wp_remote_retrieve_body( $response ) );
+		$body = wp_remote_retrieve_body( $response );
+		if ( strlen( $body ) >= self::MAX_BYTES ) {
+			$status['error'] = __( 'The download is too large to be a Vetter list. The previous list is kept.', 'vetter' );
+			update_option( self::STATUS, $status, false );
+			return ! empty( $status['fetched_at'] );
+		}
+		$parsed = Vetter_List::parse( $body, self::MAX_ENTRIES );
+		unset( $body );
 		if ( null === $parsed ) {
-			$status['error'] = __( 'The download is not an IP list (one address or CIDR range per line). The previous list is kept.', 'vetter' );
+			$status['error'] = __( 'The download is not an IP list (one IP or CIDR range per line). The previous list is kept.', 'vetter' );
 			update_option( self::STATUS, $status, false );
 			return ! empty( $status['fetched_at'] );
 		}
@@ -358,6 +526,9 @@ class Vetter_Plugin {
 				'error'         => '',
 			)
 		);
+		if ( empty( $status['refused_since'] ) ) {
+			$status['refused_since'] = time();
+		}
 		update_option( self::STATUS, $status, false );
 		return true;
 	}
@@ -374,6 +545,10 @@ class Vetter_Plugin {
 		if ( ! wp_mkdir_p( $dir ) ) {
 			return false;
 		}
+		if ( ! file_exists( $dir . '/.htaccess' ) ) {
+			// Apache/LiteSpeed: nothing in this folder is served. (nginx ignores this; the list file name is unguessable.)
+			file_put_contents( $dir . '/.htaccess', "Options -Indexes\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- tiny guard file.
+		}
 		if ( ! file_exists( $dir . '/index.php' ) ) {
 			file_put_contents( $dir . '/index.php', "<?php\n// Silence is golden.\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- tiny guard file.
 		}
@@ -385,6 +560,7 @@ class Vetter_Plugin {
 			wp_delete_file( $tmp );
 			return false;
 		}
+		self::read_list( true );
 		return true;
 	}
 
@@ -394,12 +570,16 @@ class Vetter_Plugin {
 	public static function maybe_queue_refresh() {
 		$status = self::status();
 		$stale  = time() - (int) $status['fetched_at'] > self::LAZY_AGE;
-		if ( $stale && time() - (int) $status['attempted_at'] > 5 * MINUTE_IN_SECONDS ) {
-			if ( ! wp_next_scheduled( self::CRON ) ) {
-				wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', self::CRON );
-			}
-			wp_schedule_single_event( time(), self::CRON );
+		if ( ! $stale || time() - (int) $status['attempted_at'] <= 5 * MINUTE_IN_SECONDS ) {
+			return;
 		}
+		// Record the attempt now, so a site whose cron never runs queues one event per 5 minutes at most.
+		$status['attempted_at'] = time();
+		update_option( self::STATUS, $status, false );
+		if ( ! wp_next_scheduled( self::CRON ) ) {
+			wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', self::CRON );
+		}
+		wp_schedule_single_event( time(), self::CRON );
 	}
 
 	/**

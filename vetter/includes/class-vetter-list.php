@@ -14,7 +14,6 @@
  * License: GPL-2.0-or-later
  */
 
-
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -48,7 +47,8 @@ class Vetter_List
         $bad = 0;
         $entries = 0;
 
-        foreach (preg_split('/\r\n|\r|\n/', $body) as $line) {
+        // strtok walks the body in place: no second copy of the whole download in memory.
+        for ($line = strtok($body, "\r\n"); $line !== false; $line = strtok("\r\n")) {
             $line = trim($line);
             if ($line === '') {
                 continue;
@@ -63,7 +63,7 @@ class Vetter_List
                 continue;
             }
             // Drop inline comments and anything after the address (CSV-style extras).
-            $line = preg_split('/[\s,;#]/', $line, 2)[0];
+            $line = substr($line, 0, strcspn($line, " \t,;#"));
             $range = self::range($line);
             if ($range === null) {
                 $bad++;
@@ -72,9 +72,11 @@ class Vetter_List
             $ranges[] = $range;
             $entries++;
             if ($entries > $max) {
+                strtok('', '');
                 return null;
             }
         }
+        strtok('', ''); // release the tokenizer's copy
 
         if ($entries === 0 && !$header) {
             return null;
@@ -112,7 +114,7 @@ class Vetter_List
         return self::pack($ranges);
     }
 
-    /** True when the text holds only valid addresses/ranges (blank lines and # comments allowed). */
+    /** Lines that are not valid addresses or CIDR ranges (blank lines and # comments are fine). Empty array = all valid. */
     public static function invalidLines($text)
     {
         $bad = array();
@@ -167,24 +169,44 @@ class Vetter_List
         return is_string($ip) && filter_var($ip, FILTER_VALIDATE_IP) !== false;
     }
 
-    /** True for loopback, private and link-local addresses: never blocked. */
+    /** True for loopback, private, link-local and other reserved addresses: never blocked. */
     public static function isLocal($ip)
     {
-        if (!self::isIp($ip)) {
+        $bin = self::toBin($ip);
+        if ($bin === null) {
             return false;
         }
-        if (strpos($ip, '::ffff:') === 0 && filter_var(substr($ip, 7), FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
-            $ip = substr($ip, 7);
+        // Work on the canonical form, so ::FFFF:127.0.0.1, 0:0:0:0:0:ffff:7f00:1 etc. are all caught.
+        if (substr($bin, 0, 12) === str_repeat("\0", 10) . "\xFF\xFF") {
+            $v4 = inet_ntop(substr($bin, 12, 4));
+            if ($v4 === false) {
+                return false;
+            }
+            if (strpos($v4, '127.') === 0 || strpos($v4, '0.') === 0) {
+                return true;
+            }
+            return filter_var($v4, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
         }
-        if ($ip === '::1' || strpos($ip, '127.') === 0) {
+        $v6 = inet_ntop($bin);
+        if ($v6 === false) {
+            return false;
+        }
+        if ($v6 === '::1' || $v6 === '::') {
             return true;
         }
-        return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
+        $first = ord($bin[0]);
+        if (($first & 0xFE) === 0xFC) {
+            return true; // fc00::/7 unique local
+        }
+        if ($first === 0xFE && (ord($bin[1]) & 0xC0) === 0x80) {
+            return true; // fe80::/10 link-local
+        }
+        return filter_var($v6, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
     }
 
     // ---------------------------------------------------------------------
 
-    /** "a.b.c.d", "a.b.c.d/n", "x::y", "x::y/n" -> [start16, end16] or null. */
+    /** "a.b.c.d", "a.b.c.d/n", "x::y", "x::y/n" -> start16 . end16 (32 bytes) or null. */
     private static function range($entry)
     {
         $prefix = null;
@@ -231,7 +253,7 @@ class Vetter_List
             $start .= chr($byte & $mask);
             $end .= chr(($byte & $mask) | (~$mask & 0xFF));
         }
-        return array($start, $end);
+        return $start . $end;
     }
 
     /** Address -> 16 bytes (IPv4 as ::ffff:a.b.c.d), or null. */
@@ -255,20 +277,20 @@ class Vetter_List
         return strlen($bin) === 16 ? $bin : null;
     }
 
-    /** Sort, merge overlapping/adjacent ranges, pack. */
+    /** Sort, merge overlapping/adjacent ranges, pack. Each range is a 32-byte start.end string. */
     private static function pack(array $ranges)
     {
         if (!$ranges) {
             return '';
         }
-        usort($ranges, function ($a, $b) {
-            return strcmp($a[0], $b[0]);
-        });
+        sort($ranges, SORT_STRING); // byte order = start order (start is the first 16 bytes)
         $out = '';
-        list($cs, $ce) = $ranges[0];
+        $cs = substr($ranges[0], 0, 16);
+        $ce = substr($ranges[0], 16, 16);
         $n = count($ranges);
         for ($i = 1; $i < $n; $i++) {
-            list($s, $e) = $ranges[$i];
+            $s = substr($ranges[$i], 0, 16);
+            $e = substr($ranges[$i], 16, 16);
             if (strcmp($s, $ce) <= 0 || $s === self::inc($ce)) {
                 if (strcmp($e, $ce) > 0) {
                     $ce = $e;
