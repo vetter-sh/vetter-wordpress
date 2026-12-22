@@ -267,7 +267,10 @@ class Vetter_List
         if ($pct !== false) {
             $ip = substr($ip, 0, $pct);
         }
-        $bin = @inet_pton($ip);
+        if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+            return null; // also rejects NUL bytes, which make inet_pton() throw on PHP 8
+        }
+        $bin = inet_pton($ip);
         if ($bin === false) {
             return null;
         }
