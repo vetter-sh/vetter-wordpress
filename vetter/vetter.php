@@ -3,7 +3,7 @@
  * Plugin Name:       Vetter
  * Plugin URI:        https://vetter.sh/setup/wordpress/
  * Description:       Blocks logins, form posts and (optionally) all requests from IPs on the free Vetter blocklist, updated hourly.
- * Version:           1.0.3
+ * Version:           1.0.4
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Vetter
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'VETTER_VERSION', '1.0.3' );
+define( 'VETTER_VERSION', '1.0.4' );
 define( 'VETTER_FILE', __FILE__ );
 
 require_once __DIR__ . '/includes/class-vetter-list.php';

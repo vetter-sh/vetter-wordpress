@@ -4,7 +4,7 @@ Tags: security, firewall, blocklist, brute force, login
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.3
+Stable tag: 1.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -32,13 +32,13 @@ This plugin downloads the list once an hour and blocks listed IPs before WordPre
 
 **What it does not do**
 
-The plugin never sends anything to Vetter: no reports, no statistics, not even your site's URL. It does not slow down page views in the default mode, and it does not touch your theme.
+The plugin does not report anything to Vetter: no visitor data, no statistics, not even your site's URL. Its only contact with Vetter is downloading the list, which, like any download, shows your server's IP address (see External services below). It does not slow down page views in the default mode, and it does not touch your theme.
 
 == External services ==
 
 This plugin connects to **vetter.sh** to download the Vetter IP blocklist.
 
-* **What is sent and when:** once an hour (and when you save the settings or press "Refresh now"), and only after you turn the plugin on, your server makes one HTTPS GET request for the list file you chose, for example `https://vetter.sh/lists/vetter-all-7d.txt`. The request carries a User-Agent of the form `Vetter-WordPress/1.0.3 (+https://vetter.sh)` and, when a list was downloaded before, its ETag and Last-Modified values so unchanged lists are not downloaded again. No information about your site, your users or your visitors is sent. As with any web request, vetter.sh sees your server's IP address.
+* **What is sent and when:** once an hour (and when you save the settings or press "Refresh now"), and only after you turn the plugin on, your server makes one HTTPS GET request for the list file you chose, for example `https://vetter.sh/lists/vetter-all-7d.txt`. The request carries a User-Agent of the form `Vetter-WordPress/1.0.4 (+https://vetter.sh)` and, when a list was downloaded before, its ETag and Last-Modified values so unchanged lists are not downloaded again. No information about your site, your users or your visitors is sent. As with any web request, vetter.sh sees your server's IP address.
 * **If you choose a custom URL,** the request goes to that URL instead.
 * **Service provider:** Vetter, https://vetter.sh. Terms of use: https://vetter.sh/terms.html. Privacy notice: https://vetter.sh/privacy.html.
 
@@ -80,7 +80,7 @@ Settings › Vetter shows requests refused today, in the last 7 days and in tota
 
 = What does it store? =
 
-The downloaded list, your settings, daily counts for the last 8 days, a running total, and the time, IP and type of the 50 most recent refused requests (attackers' IPs, kept on your own site for security). Nothing is sent anywhere. Uninstalling the plugin deletes all of it.
+The downloaded list, your settings, daily counts for the last 8 days, a running total, and the time, IP and type of the 50 most recent refused requests (attackers' IPs, kept on your own site for security). All of it stays on your own site; none of it is sent to Vetter or anyone else. The only outside request the plugin makes is the hourly list download described under External services. Uninstalling the plugin deletes all of it.
 
 = Does it report attackers anywhere? =
 
@@ -92,6 +92,10 @@ No. The plugin only downloads the list.
 2. Dashboard widget.
 
 == Changelog ==
+
+= 1.0.4 =
+* The log of refused requests now has an unguessable file name, like the list file. An existing log is carried over.
+* Readme: clearer wording on what is stored and what leaves your site.
 
 = 1.0.3 =
 * A list or allow-list line containing a NUL byte is now skipped as invalid instead of causing a PHP error.

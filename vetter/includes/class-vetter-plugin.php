@@ -243,7 +243,9 @@ class Vetter_Plugin {
 	 * @return string
 	 */
 	private static function log_path() {
-		return dirname( self::list_path() ) . '/refused.log';
+		// Same unguessable token as the list file: the log holds visitor IPs and must not be fetchable from uploads.
+		$list = self::list_path();
+		return dirname( $list ) . '/refused-' . substr( basename( $list, '.bin' ), 5 ) . '.log';
 	}
 
 	/**
@@ -280,6 +282,10 @@ class Vetter_Plugin {
 	private static function fold_log() {
 		$file = self::log_path();
 		$old  = dirname( $file ) . '/refused.count'; // 1.0.1 counter: one byte per request.
+		$prev = dirname( $file ) . '/refused.log'; // 1.0.2/1.0.3 log name; carried over once.
+		if ( is_file( $prev ) && ! is_file( $file ) ) {
+			@rename( $prev, $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename -- best effort, same folder.
+		}
 		if ( ! is_file( $file ) && ! is_file( $old ) && ! get_option( self::REFUSED ) ) {
 			return;
 		}
