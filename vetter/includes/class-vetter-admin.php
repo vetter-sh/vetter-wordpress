@@ -334,7 +334,7 @@ class Vetter_Admin {
 			<h2><?php esc_html_e( 'Status', 'vetter' ); ?></h2>
 			<?php if ( ! $on ) : ?>
 				<div class="notice notice-info inline" style="max-width:720px"><p><strong><?php esc_html_e( 'Vetter is off.', 'vetter' ); ?></strong>
-					<?php esc_html_e( 'Nothing is downloaded or blocked. Tick "Enable Vetter" below and save to start blocking.', 'vetter' ); ?></p></div>
+					<?php esc_html_e( 'Nothing is downloaded or blocked. Check "Enable Vetter" below and save to start blocking.', 'vetter' ); ?></p></div>
 			<?php else : ?>
 			<table class="widefat striped" style="max-width:720px">
 				<tbody>
@@ -343,7 +343,7 @@ class Vetter_Admin {
 						if ( $stale || empty( $status['fetched_at'] ) ) {
 							esc_html_e( 'On, but not blocking yet: no usable list (see Last error)', 'vetter' );
 						} elseif ( $test ) {
-							esc_html_e( 'Test mode: nothing is blocked, only recorded', 'vetter' );
+							esc_html_e( 'Test mode: recording only (nothing is blocked)', 'vetter' );
 						} elseif ( 'site' === $s['scope'] ) {
 							esc_html_e( 'On: blocking listed IPs on the whole site', 'vetter' );
 						} else {
@@ -437,7 +437,7 @@ class Vetter_Admin {
 						<td><fieldset>
 							<label><input type="radio" name="<?php echo esc_attr( $name ); ?>[mode]" value="block" <?php checked( $s['mode'], 'block' ); ?>> <?php esc_html_e( 'Block listed IPs', 'vetter' ); ?></label><br>
 							<label><input type="radio" name="<?php echo esc_attr( $name ); ?>[mode]" value="test" <?php checked( $s['mode'], 'test' ); ?>> <?php esc_html_e( 'Test mode', 'vetter' ); ?></label>
-							<p class="description"><?php esc_html_e( 'Test mode blocks nothing. It records what would have been blocked, so you can check it for a day or two before you turn blocking on.', 'vetter' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Test mode doesn\'t block anything. It only records what would have been blocked, so you can review the results for a day or two before turning blocking on.', 'vetter' ); ?></p>
 						</fieldset></td>
 					</tr>
 					<tr>

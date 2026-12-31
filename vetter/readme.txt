@@ -47,7 +47,7 @@ The list data is free for use on your own systems; resale or republishing is not
 == Installation ==
 
 1. Install and activate the plugin.
-2. Go to **Settings › Vetter**, tick **Enable Vetter** and save. The list downloads straight away.
+2. Go to **Settings › Vetter**, check **Enable Vetter** and save. The list downloads straight away.
 3. If your site is behind Cloudflare or another proxy, set **Client IP** to match. Check that the status table shows your real IP.
 
 **Emergency off switch:** add `define( 'VETTER_DISABLE', true );` to `wp-config.php`. Nothing is blocked or downloaded while it is set.
@@ -60,7 +60,7 @@ Not if your IP is on the allow list. The settings page shows your IP and warns y
 
 = Can I try it without blocking anyone? =
 
-Yes. In **Settings › Vetter**, set **Mode** to **Test mode**. Nothing is blocked, and the settings page and Dashboard widget show which requests would have been. When you're happy with what you see, switch to **Block listed IPs**.
+Yes. In **Settings › Vetter**, set **Mode** to **Test mode**. Nothing is blocked, and both the settings page and Dashboard widget show which requests would have been blocked. When you're ready, switch to **Block listed IPs**.
 
 = Does it work with page caching? =
 
@@ -99,7 +99,7 @@ No. The plugin only downloads the list.
 == Changelog ==
 
 = 1.1.0 =
-* New: test mode. It blocks nothing and records what would have been blocked, so you can check before you turn blocking on. Existing sites keep blocking as before.
+* New: Test mode. Records what would have been blocked without blocking anything, so you can review the results before turning blocking on. Existing sites keep blocking as before.
 
 = 1.0.4 =
 * The log of refused requests now has an unguessable file name, like the list file. An existing log is carried over.
