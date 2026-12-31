@@ -13,10 +13,10 @@ Off until you turn it on. Nothing is sent to Vetter: the plugin only downloads t
 
 ## Install
 
-- **WordPress.org:** coming soon.
+- **WordPress.org:** [wordpress.org/plugins/vetter](https://wordpress.org/plugins/vetter/), or search for "Vetter" in *Plugins › Add New*.
 - **Zip:** download `vetter.zip` from the [latest release](../../releases/latest), then
   *Plugins › Add New › Upload Plugin*.
-- **WP-CLI:** `wp plugin install https://github.com/vetter-sh/vetter-wordpress/releases/latest/download/vetter.zip --activate`
+- **WP-CLI:** `wp plugin install vetter --activate`
 
 Then open **Settings › Vetter**, tick **Enable Vetter** and save. The list downloads straight away.
 
@@ -27,6 +27,7 @@ Then open **Settings › Vetter**, tick **Enable Vetter** and save. The list dow
 | Enable Vetter | Off by default. Nothing is downloaded until it is on. |
 | List | All attacks 7 days (recommended), all attacks 30 days, WordPress attacks 7 days, website attacks 7 days, or a custom URL. |
 | Custom list URL | Your [Vetter Pro](https://vetter.sh/pro.html) list URL, or any https list with one IP or CIDR per line. |
+| Mode | Block listed IPs (default) or Test mode, which blocks nothing and records what would have been blocked. |
 | Protect | Logins and forms (recommended) or Whole site. |
 | Allow list | Never blocked. One IP or CIDR per line, `#` comments. Local and private addresses are never blocked. |
 | Client IP | `REMOTE_ADDR` (default), Cloudflare `CF-Connecting-IP`, `X-Forwarded-For` or `X-Real-IP`. Headers are only trusted when the connection comes from the proxy itself: Cloudflare's published ranges for `CF-Connecting-IP`, a local or private address for the other two (for `X-Forwarded-For`, the right-most address that is not your proxy or Cloudflare). Otherwise `REMOTE_ADDR` is used, so visitors cannot fake their address. |

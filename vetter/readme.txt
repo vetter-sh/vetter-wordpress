@@ -4,7 +4,7 @@ Tags: security, firewall, blocklist, brute force, login
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.4
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,7 +38,7 @@ The plugin does not report anything to Vetter: no visitor data, no statistics, n
 
 This plugin connects to **vetter.sh** to download the Vetter IP blocklist.
 
-* **What is sent and when:** once an hour (and when you save the settings or press "Refresh now"), and only after you turn the plugin on, your server makes one HTTPS GET request for the list file you chose, for example `https://vetter.sh/lists/vetter-all-7d.txt`. The request carries a User-Agent of the form `Vetter-WordPress/1.0.4 (+https://vetter.sh)` and, when a list was downloaded before, its ETag and Last-Modified values so unchanged lists are not downloaded again. No information about your site, your users or your visitors is sent. As with any web request, vetter.sh sees your server's IP address.
+* **What is sent and when:** once an hour (and when you save the settings or press "Refresh now"), and only after you turn the plugin on, your server makes one HTTPS GET request for the list file you chose, for example `https://vetter.sh/lists/vetter-all-7d.txt`. The request carries a User-Agent of the form `Vetter-WordPress/1.1.0 (+https://vetter.sh)` and, when a list was downloaded before, its ETag and Last-Modified values so unchanged lists are not downloaded again. No information about your site, your users or your visitors is sent. As with any web request, vetter.sh sees your server's IP address.
 * **If you choose a custom URL,** the request goes to that URL instead.
 * **Service provider:** Vetter, https://vetter.sh. Terms of use: https://vetter.sh/terms.html. Privacy notice: https://vetter.sh/privacy.html.
 
@@ -57,6 +57,10 @@ The list data is free for use on your own systems; resale or republishing is not
 = Will it lock me out? =
 
 Not if your IP is on the allow list. The settings page shows your IP and warns you if it is listed. Local and private IPs are never blocked. If you are ever locked out, use the emergency off switch above.
+
+= Can I try it without blocking anyone? =
+
+Yes. In **Settings › Vetter**, set **Mode** to **Test mode**. Nothing is blocked, and the settings page and Dashboard widget show which requests would have been. When you're happy with what you see, switch to **Block listed IPs**.
 
 = Does it work with page caching? =
 
@@ -80,7 +84,7 @@ Settings › Vetter shows requests refused today, in the last 7 days and in tota
 
 = What does it store? =
 
-The downloaded list, your settings, daily counts for the last 8 days, a running total, and the time, IP and type of the 50 most recent refused requests (attackers' IPs, kept on your own site for security). All of it stays on your own site; none of it is sent to Vetter or anyone else. The only outside request the plugin makes is the hourly list download described under External services. Uninstalling the plugin deletes all of it.
+The downloaded list, your settings, daily counts for the last 8 days, a running total, and the time, IP and type of the 50 most recent refused requests, or in test mode the requests that would have been refused (attackers' IPs, kept on your own site for security). All of it stays on your own site; none of it is sent to Vetter or anyone else. The only outside request the plugin makes is the hourly list download described under External services. Uninstalling the plugin deletes all of it.
 
 = Does it report attackers anywhere? =
 
@@ -88,10 +92,14 @@ No. The plugin only downloads the list.
 
 == Screenshots ==
 
-1. Settings › Vetter: status, recent blocks and settings.
-2. Dashboard widget.
+1. Status and recent blocks: how many requests were refused, which IPs, and what they tried. (Example data)
+2. Settings: choose which list to use, what to protect, and IPs that are never blocked.
+3. The Dashboard widget with the latest blocks. (Example data)
 
 == Changelog ==
+
+= 1.1.0 =
+* New: test mode. It blocks nothing and records what would have been blocked, so you can check before you turn blocking on. Existing sites keep blocking as before.
 
 = 1.0.4 =
 * The log of refused requests now has an unguessable file name, like the list file. An existing log is carried over.

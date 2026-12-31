@@ -56,6 +56,7 @@ class Vetter_Plugin {
 			'list'       => 'all-7d',
 			'custom_url' => '',
 			'scope'      => 'forms',
+			'mode'       => 'block',
 			'allow'      => '',
 			'ip_source'  => 'remote_addr',
 		);
@@ -169,13 +170,30 @@ class Vetter_Plugin {
 	}
 
 	/**
-	 * Refuse the request if the visitor's address is listed.
+	 * Test mode: listed IPs are logged but nothing is refused.
+	 *
+	 * @return bool
+	 */
+	public static function is_test_mode() {
+		return 'test' === self::settings()['mode'];
+	}
+
+	/**
+	 * Refuse the request if the visitor's address is listed. In test mode, only note it.
 	 *
 	 * @param string $kind What the request was: login, xmlrpc, form or page.
 	 */
 	public static function enforce( $kind = 'form' ) {
 		$ip = self::client_ip();
 		if ( ! self::is_blocked( $ip ) ) {
+			return;
+		}
+		if ( self::is_test_mode() ) {
+			static $noted = false; // A login passes several checks; in test mode it goes on to the next one.
+			if ( ! $noted ) {
+				$noted = true;
+				self::log_refused( $ip, $kind, true );
+			}
 			return;
 		}
 		self::log_refused( $ip, $kind );
@@ -222,8 +240,9 @@ class Vetter_Plugin {
 	 *
 	 * @param string $ip   Refused address.
 	 * @param string $kind login, xmlrpc, form or page.
+	 * @param bool   $test Test mode: the request was let through.
 	 */
-	private static function log_refused( $ip, $kind ) {
+	private static function log_refused( $ip, $kind, $test = false ) {
 		$file = self::log_path();
 		if ( ! is_dir( dirname( $file ) ) ) {
 			return;
@@ -233,7 +252,7 @@ class Vetter_Plugin {
 			return;
 		}
 		// Plain keys, no translated labels: this can run before translations load.
-		$line = time() . ' ' . ( in_array( $kind, array( 'login', 'xmlrpc', 'form', 'page' ), true ) ? $kind : 'form' ) . ' ' . $ip . "\n";
+		$line = time() . ' ' . ( in_array( $kind, array( 'login', 'xmlrpc', 'form', 'page' ), true ) ? $kind : 'form' ) . ' ' . $ip . ( $test ? ' t' : '' ) . "\n";
 		@file_put_contents( $file, $line, FILE_APPEND | LOCK_EX ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- best effort, never break the 403.
 	}
 
@@ -252,13 +271,16 @@ class Vetter_Plugin {
 	 * Refused-request stats: total, per day (site time zone) and the 50 most recent.
 	 * Folds the pending log first.
 	 *
+	 * @param bool $test Counts for test mode (requests that would have been refused).
 	 * @return array{total:int, today:int, week:int, recent:array, since:int}
 	 */
-	public static function stats() {
+	public static function stats( $test = false ) {
 		self::fold_log();
 		$stats = get_option( self::STATS, array() );
 		$stats = is_array( $stats ) ? $stats : array();
-		$days  = isset( $stats['days'] ) && is_array( $stats['days'] ) ? $stats['days'] : array();
+		$dkey  = $test ? 'test_days' : 'days';
+		$tkey  = $test ? 'test_total' : 'total';
+		$days  = isset( $stats[ $dkey ] ) && is_array( $stats[ $dkey ] ) ? $stats[ $dkey ] : array();
 		$week  = 0;
 		for ( $i = 0; $i < 7; $i++ ) {
 			$key   = wp_date( 'Y-m-d', time() - $i * DAY_IN_SECONDS );
@@ -267,7 +289,7 @@ class Vetter_Plugin {
 		$today  = wp_date( 'Y-m-d' );
 		$status = self::status();
 		return array(
-			'total'  => isset( $stats['total'] ) ? (int) $stats['total'] : 0,
+			'total'  => isset( $stats[ $tkey ] ) ? (int) $stats[ $tkey ] : 0,
 			'today'  => isset( $days[ $today ] ) ? (int) $days[ $today ] : 0,
 			'week'   => $week,
 			'recent' => isset( $stats['recent'] ) && is_array( $stats['recent'] ) ? $stats['recent'] : array(),
@@ -306,6 +328,9 @@ class Vetter_Plugin {
 		$days   = isset( $stats['days'] ) && is_array( $stats['days'] ) ? $stats['days'] : array();
 		$recent = isset( $stats['recent'] ) && is_array( $stats['recent'] ) ? $stats['recent'] : array();
 
+		$test_total = isset( $stats['test_total'] ) ? (int) $stats['test_total'] : 0;
+		$test_days  = isset( $stats['test_days'] ) && is_array( $stats['test_days'] ) ? $stats['test_days'] : array();
+
 		// Carry over totals from 1.0.0 / 1.0.1 (deleted only after the new stats are saved).
 		$total += (int) get_option( self::REFUSED, 0 );
 		if ( is_file( $old ) ) {
@@ -322,14 +347,21 @@ class Vetter_Plugin {
 					$kinds = self::kinds();
 					while ( false !== ( $line = fgets( $handle, 256 ) ) ) { // phpcs:ignore WordPress.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- line loop.
 						$parts = explode( ' ', trim( $line ) );
-						if ( 3 !== count( $parts ) || ! ctype_digit( $parts[0] ) || ! isset( $kinds[ $parts[1] ] ) || ! Vetter_List::isIp( $parts[2] ) ) {
+						$test  = 4 === count( $parts ) && 't' === $parts[3];
+						if ( ( 3 !== count( $parts ) && ! $test ) || ! ctype_digit( $parts[0] ) || ! isset( $kinds[ $parts[1] ] ) || ! Vetter_List::isIp( $parts[2] ) ) {
 							continue;
 						}
 						$time = (int) $parts[0];
 						$day  = wp_date( 'Y-m-d', $time );
-						$days[ $day ] = ( isset( $days[ $day ] ) ? (int) $days[ $day ] : 0 ) + 1;
-						++$total;
-						$recent[] = array( $time, $parts[2], $parts[1] );
+						if ( $test ) {
+							$test_days[ $day ] = ( isset( $test_days[ $day ] ) ? (int) $test_days[ $day ] : 0 ) + 1;
+							++$test_total;
+							$recent[] = array( $time, $parts[2], $parts[1], 1 );
+						} else {
+							$days[ $day ] = ( isset( $days[ $day ] ) ? (int) $days[ $day ] : 0 ) + 1;
+							++$total;
+							$recent[] = array( $time, $parts[2], $parts[1] );
+						}
 						if ( count( $recent ) > 200 ) {
 							usort(
 								$recent,
@@ -350,6 +382,8 @@ class Vetter_Plugin {
 		// Keep 8 days of daily counts and the 50 most recent refusals, newest first.
 		krsort( $days );
 		$days = array_slice( $days, 0, 8, true );
+		krsort( $test_days );
+		$test_days = array_slice( $test_days, 0, 8, true );
 		usort(
 			$recent,
 			function ( $a, $b ) {
@@ -361,9 +395,11 @@ class Vetter_Plugin {
 		update_option(
 			self::STATS,
 			array(
-				'total'  => $total,
-				'days'   => $days,
-				'recent' => $recent,
+				'total'      => $total,
+				'days'       => $days,
+				'test_total' => $test_total,
+				'test_days'  => $test_days,
+				'recent'     => $recent,
 			),
 			false
 		);

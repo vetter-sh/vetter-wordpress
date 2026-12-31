@@ -109,6 +109,8 @@ class Vetter_Admin {
 
 		$out['scope'] = ( isset( $input['scope'] ) && 'site' === $input['scope'] ) ? 'site' : 'forms';
 
+		$out['mode'] = ( isset( $input['mode'] ) && 'test' === $input['mode'] ) ? 'test' : 'block';
+
 		$allow = isset( $input['allow'] ) ? sanitize_textarea_field( $input['allow'] ) : '';
 		$bad   = Vetter_List::invalidLines( $allow );
 		if ( $bad ) {
@@ -174,11 +176,12 @@ class Vetter_Admin {
 		// Group back-to-back refusals of the same IP doing the same thing into one row.
 		$groups = array();
 		foreach ( (array) $recent as $row ) {
-			if ( ! is_array( $row ) || 3 !== count( $row ) || ! Vetter_List::isIp( (string) $row[1] ) ) {
+			if ( ! is_array( $row ) || count( $row ) < 3 || ! Vetter_List::isIp( (string) $row[1] ) ) {
 				continue;
 			}
+			$test = ! empty( $row[3] );
 			$last = count( $groups ) - 1;
-			if ( $last >= 0 && $groups[ $last ]['ip'] === $row[1] && $groups[ $last ]['kind'] === $row[2] ) {
+			if ( $last >= 0 && $groups[ $last ]['ip'] === $row[1] && $groups[ $last ]['kind'] === $row[2] && $groups[ $last ]['test'] === $test ) {
 				++$groups[ $last ]['count'];
 				$groups[ $last ]['first'] = (int) $row[0];
 				continue;
@@ -186,6 +189,7 @@ class Vetter_Admin {
 			$groups[] = array(
 				'ip'    => (string) $row[1],
 				'kind'  => (string) $row[2],
+				'test'  => $test,
 				'count' => 1,
 				'last'  => (int) $row[0],
 				'first' => (int) $row[0],
@@ -209,6 +213,9 @@ class Vetter_Admin {
 				/* translators: %s: number of requests */
 				? ' <span class="description">' . esc_html( sprintf( _n( '× %s', '× %s', $g['count'], 'vetter' ), number_format_i18n( $g['count'] ) ) ) . '</span>'
 				: '';
+			if ( $g['test'] ) {
+				$rep .= '<br><span class="description">' . esc_html__( 'Test mode: not blocked', 'vetter' ) . '</span>';
+			}
 			printf(
 				'<tr><td>%1$s%2$s</td><td><code>%3$s</code> <a href="%4$s" target="_blank" rel="noopener">%5$s</a></td><td>%6$s%7$s</td></tr>',
 				esc_html( self::ago( $g['last'] ) ),
@@ -245,11 +252,15 @@ class Vetter_Admin {
 			echo '<p><strong>' . esc_html__( 'Vetter is off.', 'vetter' ) . '</strong> <a href="' . esc_url( $settings ) . '">' . esc_html__( 'Turn it on', 'vetter' ) . '</a></p>';
 			return;
 		}
-		$stats = Vetter_Plugin::stats();
+		$test  = Vetter_Plugin::is_test_mode();
+		$stats = Vetter_Plugin::stats( $test );
 		echo '<p style="font-size:14px">';
 		printf(
-			/* translators: 1: count last 7 days, 2: count today */
-			esc_html__( '%1$s requests from listed IPs refused in the last 7 days (%2$s today).', 'vetter' ),
+			$test
+				/* translators: 1: count last 7 days, 2: count today */
+				? esc_html__( 'Test mode: %1$s requests from listed IPs would have been blocked in the last 7 days (%2$s today).', 'vetter' )
+				/* translators: 1: count last 7 days, 2: count today */
+				: esc_html__( '%1$s requests from listed IPs refused in the last 7 days (%2$s today).', 'vetter' ),
 			'<strong style="font-size:20px">' . esc_html( number_format_i18n( $stats['week'] ) ) . '</strong>',
 			esc_html( number_format_i18n( $stats['today'] ) )
 		);
@@ -317,7 +328,8 @@ class Vetter_Admin {
 
 			<?php
 			$on    = ! empty( $s['enabled'] ) && ! Vetter_Plugin::disabled();
-			$stats = $on || ! empty( $status['refused_since'] ) ? Vetter_Plugin::stats() : null;
+			$test  = Vetter_Plugin::is_test_mode();
+			$stats = $on || ! empty( $status['refused_since'] ) ? Vetter_Plugin::stats( $test ) : null;
 			?>
 			<h2><?php esc_html_e( 'Status', 'vetter' ); ?></h2>
 			<?php if ( ! $on ) : ?>
@@ -330,6 +342,8 @@ class Vetter_Admin {
 						<?php
 						if ( $stale || empty( $status['fetched_at'] ) ) {
 							esc_html_e( 'On, but not blocking yet: no usable list (see Last error)', 'vetter' );
+						} elseif ( $test ) {
+							esc_html_e( 'Test mode: nothing is blocked, only recorded', 'vetter' );
 						} elseif ( 'site' === $s['scope'] ) {
 							esc_html_e( 'On: blocking listed IPs on the whole site', 'vetter' );
 						} else {
@@ -337,7 +351,7 @@ class Vetter_Admin {
 						}
 						?>
 					</strong></td></tr>
-					<tr><th scope="row"><?php esc_html_e( 'Requests refused', 'vetter' ); ?></th><td>
+					<tr><th scope="row"><?php echo $test ? esc_html__( 'Would have been blocked', 'vetter' ) : esc_html__( 'Requests refused', 'vetter' ); ?></th><td>
 						<?php
 						printf(
 							/* translators: 1: count today, 2: count last 7 days, 3: total count */
@@ -346,7 +360,7 @@ class Vetter_Admin {
 							'<strong>' . esc_html( number_format_i18n( $stats['week'] ) ) . '</strong>',
 							'<strong>' . esc_html( number_format_i18n( $stats['total'] ) ) . '</strong>'
 						);
-						if ( ! empty( $stats['since'] ) ) {
+						if ( ! $test && ! empty( $stats['since'] ) ) {
 							/* translators: %s: date */
 							echo ' ' . esc_html( sprintf( __( 'since %s', 'vetter' ), wp_date( get_option( 'date_format' ), (int) $stats['since'] ) ) );
 						}
@@ -376,7 +390,7 @@ class Vetter_Admin {
 				<?php submit_button( __( 'Refresh now', 'vetter' ), 'secondary', 'vetter-refresh', false ); ?>
 			</form>
 
-			<h2><?php esc_html_e( 'Recent blocks', 'vetter' ); ?></h2>
+			<h2><?php echo $test ? esc_html__( 'Recent requests from listed IPs', 'vetter' ) : esc_html__( 'Recent blocks', 'vetter' ); ?></h2>
 				<?php self::recent_table( $stats['recent'], 50 ); ?>
 			<?php endif; ?>
 
@@ -417,6 +431,14 @@ class Vetter_Admin {
 								?>
 							</p>
 							<p class="description"><?php esc_html_e( 'Advanced: any https address of a plain text list with one IP or CIDR range per line also works.', 'vetter' ); ?></p></td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Mode', 'vetter' ); ?></th>
+						<td><fieldset>
+							<label><input type="radio" name="<?php echo esc_attr( $name ); ?>[mode]" value="block" <?php checked( $s['mode'], 'block' ); ?>> <?php esc_html_e( 'Block listed IPs', 'vetter' ); ?></label><br>
+							<label><input type="radio" name="<?php echo esc_attr( $name ); ?>[mode]" value="test" <?php checked( $s['mode'], 'test' ); ?>> <?php esc_html_e( 'Test mode', 'vetter' ); ?></label>
+							<p class="description"><?php esc_html_e( 'Test mode blocks nothing. It records what would have been blocked, so you can check it for a day or two before you turn blocking on.', 'vetter' ); ?></p>
+						</fieldset></td>
 					</tr>
 					<tr>
 						<th scope="row"><?php esc_html_e( 'Protect', 'vetter' ); ?></th>
