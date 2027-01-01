@@ -429,7 +429,7 @@ class Vetter_Admin {
 			<p class="vetter-note">
 				<?php
 				echo wp_kses(
-					__( 'Both options download the free IP blocklist from <a href="https://vetter.sh" target="_blank" rel="noopener">vetter.sh</a> and update it every hour. Nothing about your visitors is ever sent.', 'vetter' ),
+					__( 'Both options download the free IP blocklist from <a href="https://vetter.sh" target="_blank" rel="noopener">vetter.sh</a> and update it every hour.', 'vetter' ),
 					array(
 						'a' => array(
 							'href'   => array(),
@@ -440,6 +440,7 @@ class Vetter_Admin {
 				);
 				?>
 			</p>
+			<p class="vetter-note"><?php esc_html_e( 'Nothing about your visitors is ever sent.', 'vetter' ); ?></p>
 		</section>
 		<?php
 	}
