@@ -712,7 +712,7 @@ class Vetter_Admin {
 						<label class="vetter-choice"><input type="radio" name="<?php echo esc_attr( $name ); ?>[mode]" value="block" <?php checked( $s['mode'], 'block' ); ?>>
 							<span><strong><?php esc_html_e( 'Block listed IPs', 'vetter' ); ?><?php $s['enabled'] && 'block' === $s['mode'] && self::tag( __( 'Enabled', 'vetter' ), true ); ?></strong></span></label>
 						<label class="vetter-choice"><input type="radio" name="<?php echo esc_attr( $name ); ?>[mode]" value="test" <?php checked( $s['mode'], 'test' ); ?>>
-							<span><strong><?php esc_html_e( 'Test mode', 'vetter' ); ?><?php $s['enabled'] && 'test' === $s['mode'] && self::tag( __( 'Blocking disabled', 'vetter' ), false ); ?></strong> <?php echo wp_kses( __( '<mark>Doesn\'t block anyone.</mark> Shows what would have been blocked, so you can review it first.', 'vetter' ), array( 'mark' => array() ) ); ?></span></label>
+							<span><strong><?php esc_html_e( 'Test mode', 'vetter' ); ?><?php $s['enabled'] && 'test' === $s['mode'] && self::tag( __( 'Blocking disabled', 'vetter' ), false ); ?></strong> <?php esc_html_e( 'Doesn\'t block anyone. Shows what would have been blocked, so you can review it first.', 'vetter' ); ?></span></label>
 					</fieldset>
 					<fieldset><legend><?php esc_html_e( 'What to protect', 'vetter' ); ?></legend>
 						<label class="vetter-choice"><input type="radio" name="<?php echo esc_attr( $name ); ?>[scope]" value="forms" <?php checked( $s['scope'], 'forms' ); ?>>
