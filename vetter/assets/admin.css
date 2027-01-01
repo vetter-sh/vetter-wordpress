@@ -50,6 +50,10 @@
 .vetter-table .vetter-ip{margin-right:8px}
 .vetter-table td a{font-size:13px;white-space:nowrap}
 .vetter-table .vetter-note{display:block}
+.vetter-table .vetter-allow,.vetter-table .vetter-allowed{margin-left:12px;font-size:13px}
+.vetter-table .vetter-allow{color:var(--teal)}
+.vetter-table .vetter-allow:hover{color:var(--teal-dark)}
+.vetter-table .vetter-allowed{color:var(--ink3)}
 .vetter-more{margin-top:14px}
 .vetter-more summary,.vetter-settings summary{cursor:pointer;color:var(--teal);font-weight:600;width:max-content}
 .vetter-more table{margin-top:12px}
@@ -102,6 +106,7 @@
 .vetter-columns>section,.vetter-settings>section{padding:22px 18px;gap:14px}
 .vetter-columns>section+section{border-left:0;border-top:1px solid var(--line)}
 .vetter-table .vetter-ip{display:block;margin:0;font-size:12px}
+.vetter-table .vetter-allow,.vetter-table .vetter-allowed{display:block;margin:4px 0 0}
 .vetter-table,.vetter-table td a{font-size:13px}
 .vetter-table td,.vetter-table th{padding-right:8px}
 .vetter-start{padding:34px 18px}

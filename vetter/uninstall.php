@@ -14,7 +14,7 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
  */
 function vetter_uninstall_site() {
 	wp_clear_scheduled_hook( 'vetter_refresh' );
-	foreach ( array( 'vetter_settings', 'vetter_status', 'vetter_refused', 'vetter_stats', 'vetter_file' ) as $vetter_option ) {
+	foreach ( array( 'vetter_settings', 'vetter_status', 'vetter_refused', 'vetter_stats', 'vetter_file', 'vetter_welcome' ) as $vetter_option ) {
 		delete_option( $vetter_option );
 	}
 

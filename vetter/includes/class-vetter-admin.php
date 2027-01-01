@@ -26,6 +26,9 @@ class Vetter_Admin {
 		add_action( 'admin_init', array( __CLASS__, 'register' ) );
 		add_action( 'admin_post_vetter_refresh', array( __CLASS__, 'refresh_now' ) );
 		add_action( 'admin_post_vetter_turn_on', array( __CLASS__, 'turn_on' ) );
+		add_action( 'admin_post_vetter_allow', array( __CLASS__, 'allow_ip' ) );
+		add_action( 'admin_notices', array( __CLASS__, 'welcome' ) );
+		add_filter( 'site_status_tests', array( __CLASS__, 'site_health' ) );
 		add_action( 'add_option_' . Vetter_Plugin::OPTION, array( __CLASS__, 'after_save' ), 10, 0 );
 		add_action( 'update_option_' . Vetter_Plugin::OPTION, array( __CLASS__, 'after_save' ), 10, 0 );
 		add_filter( 'plugin_action_links_' . plugin_basename( VETTER_FILE ), array( __CLASS__, 'action_links' ) );
@@ -141,14 +144,14 @@ class Vetter_Admin {
 		$out['allow'] = $allow;
 
 		$source           = isset( $input['ip_source'] ) ? sanitize_key( $input['ip_source'] ) : 'remote_addr';
-		$out['ip_source'] = in_array( $source, array( 'remote_addr', 'cloudflare', 'xff', 'x_real_ip' ), true ) ? $source : 'remote_addr';
+		$out['ip_source'] = in_array( $source, array( 'remote_addr', 'xff', 'x_real_ip' ), true ) ? $source : 'remote_addr';
 
 		$done = $out;
 		return $out;
 	}
 
 	/**
-	 * After saving: download straight away and make sure the hourly job exists.
+	 * After saving: make sure the scheduled job exists, and download the list if it isn't there yet.
 	 */
 	public static function after_save() {
 		$settings = Vetter_Plugin::settings();
@@ -161,11 +164,13 @@ class Vetter_Admin {
 			$status['refused_since'] = time();
 			update_option( Vetter_Plugin::STATUS, $status, false );
 		}
-		Vetter_Plugin::refresh();
+		if ( Vetter_Plugin::needs_refresh() ) {
+			Vetter_Plugin::refresh();
+		}
 	}
 
 	/**
-	 * First screen: turn blocking or Test mode on with one click.
+	 * First screen and Test mode: turn blocking or Test mode on with one click.
 	 */
 	public static function turn_on() {
 		if ( ! current_user_can( 'manage_options' ) ) {
@@ -178,6 +183,104 @@ class Vetter_Admin {
 		update_option( Vetter_Plugin::OPTION, $settings );
 		wp_safe_redirect( self::tab_url( 'overview' ) );
 		exit;
+	}
+
+	/**
+	 * "Allow" buttons: add one IP to the allow list.
+	 */
+	public static function allow_ip() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You do not have permission to do that.', 'vetter' ), 403 );
+		}
+		check_admin_referer( 'vetter_allow' );
+		$ip = isset( $_POST['vetter_ip'] ) ? sanitize_text_field( wp_unslash( $_POST['vetter_ip'] ) ) : '';
+		if ( ! Vetter_List::isIp( $ip ) ) {
+			wp_die( esc_html__( 'That is not an IP address.', 'vetter' ), 400 );
+		}
+		if ( ! Vetter_Plugin::is_allowed( $ip ) ) {
+			$settings          = Vetter_Plugin::settings();
+			$settings['allow'] = ltrim( rtrim( $settings['allow'] ) . "\n" . $ip . ' # ' . wp_date( 'Y-m-d' ) );
+			update_option( Vetter_Plugin::OPTION, $settings );
+		}
+		wp_safe_redirect( add_query_arg( 'vetter_allowed', rawurlencode( $ip ), self::tab_url( 'overview' ) ) );
+		exit;
+	}
+
+	/**
+	 * After activating, remind the owner once that Vetter is still off.
+	 */
+	public static function welcome() {
+		if ( ! current_user_can( 'manage_options' ) || ! get_option( Vetter_Plugin::WELCOME ) ) {
+			return;
+		}
+		delete_option( Vetter_Plugin::WELCOME );
+		$screen = get_current_screen();
+		if ( ! empty( Vetter_Plugin::settings()['enabled'] ) || ( $screen && 'settings_page_' . self::PAGE === $screen->id ) ) {
+			return;
+		}
+		printf(
+			'<div class="notice notice-info is-dismissible"><p><strong>%1$s</strong> %2$s <a href="%3$s">%4$s</a></p></div>',
+			esc_html__( 'Vetter isn\'t on yet.', 'vetter' ),
+			esc_html__( 'It won\'t block anything until you turn it on.', 'vetter' ),
+			esc_url( self::tab_url( 'overview' ) ),
+			esc_html__( 'Set up Vetter', 'vetter' )
+		);
+	}
+
+	/**
+	 * What to tell the owner when the list isn't being updated.
+	 *
+	 * @return string Empty when all is well.
+	 */
+	private static function health_message() {
+		switch ( Vetter_Plugin::health() ) {
+			case 'missing':
+				return __( 'Vetter isn\'t blocking anyone because it couldn\'t download the list.', 'vetter' );
+			case 'paused':
+				return __( 'Blocking is paused. The list is more than 7 days old.', 'vetter' );
+			case 'late':
+				return __( 'The list hasn\'t been updated for more than a day. Vetter stops blocking when it\'s 7 days old.', 'vetter' );
+		}
+		return '';
+	}
+
+	/**
+	 * Add a check to Tools > Site Health, only while Vetter is on.
+	 *
+	 * @param array $tests Site Health tests.
+	 * @return array
+	 */
+	public static function site_health( $tests ) {
+		if ( 'off' !== Vetter_Plugin::health() ) {
+			$tests['direct']['vetter_list'] = array(
+				'label' => __( 'Vetter list', 'vetter' ),
+				'test'  => array( __CLASS__, 'site_health_test' ),
+			);
+		}
+		return $tests;
+	}
+
+	/**
+	 * The Site Health check.
+	 *
+	 * @return array
+	 */
+	public static function site_health_test() {
+		$health  = Vetter_Plugin::health();
+		$message = self::health_message();
+		$error   = Vetter_Plugin::status()['error'];
+		$good    = '' === $message;
+		return array(
+			'label'       => $good ? __( 'The Vetter blocklist is up to date', 'vetter' ) : __( 'The Vetter blocklist isn\'t being updated', 'vetter' ),
+			'status'      => $good ? 'good' : ( 'late' === $health ? 'recommended' : 'critical' ),
+			'badge'       => array(
+				'label' => __( 'Security', 'vetter' ),
+				'color' => 'blue',
+			),
+			'description' => '<p>' . esc_html( $good ? __( 'Vetter is getting updates as expected.', 'vetter' ) : trim( $message . ' ' . $error ) ) . '</p>',
+			'actions'     => $good ? '' : '<p><a href="' . esc_url( self::tab_url( 'overview' ) ) . '">' . esc_html__( 'Open Vetter', 'vetter' ) . '</a></p>',
+			'test'        => 'vetter_list',
+		);
 	}
 
 	/**
@@ -229,6 +332,10 @@ class Vetter_Admin {
 		}
 
 		$head = '<table class="vetter-table"><thead><tr><th scope="col">' . esc_html__( 'IP', 'vetter' ) . '</th><th scope="col">' . esc_html__( 'Tried', 'vetter' ) . '</th><th scope="col">' . esc_html__( 'When', 'vetter' ) . '</th></tr></thead><tbody>';
+		if ( ! $compact ) {
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="vetter_allow">';
+			wp_nonce_field( 'vetter_allow' );
+		}
 		echo $head; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts above.
 		foreach ( array_slice( $groups, 0, $limit ) as $i => $g ) {
 			if ( 10 === $i && $limit > 10 ) {
@@ -239,20 +346,31 @@ class Vetter_Admin {
 				/* translators: 1: what was tried, 2: number of times */
 				$kind = sprintf( __( '%1$s, %2$s times', 'vetter' ), $kind, number_format_i18n( $g['count'] ) );
 			}
+			$allow = '';
+			if ( ! $compact ) {
+				$allow = Vetter_Plugin::is_allowed( $g['ip'] )
+					? '<span class="vetter-allowed">' . esc_html__( 'Allowed', 'vetter' ) . '</span>'
+					/* translators: %s: IP address */
+					: '<button class="button-link vetter-allow" name="vetter_ip" value="' . esc_attr( $g['ip'] ) . '" aria-label="' . esc_attr( sprintf( __( 'Allow %s', 'vetter' ), $g['ip'] ) ) . '">' . esc_html__( 'Allow', 'vetter' ) . '</button>';
+			}
 			printf(
-				'<tr><td><span class="vetter-ip">%1$s</span> <a href="%2$s" target="_blank" rel="noopener">%3$s</a></td><td>%4$s%5$s</td><td title="%6$s">%7$s</td></tr>',
+				'<tr><td><span class="vetter-ip">%1$s</span> <a href="%2$s" target="_blank" rel="noopener">%3$s</a>%8$s</td><td>%4$s%5$s</td><td title="%6$s">%7$s</td></tr>',
 				esc_html( $g['ip'] ),
 				esc_url( 'https://vetter.sh/?ip=' . rawurlencode( $g['ip'] ) . '#check' ),
 				esc_html__( 'Why listed?', 'vetter' ),
 				esc_html( $kind ),
 				$g['test'] ? '<span class="vetter-note">' . esc_html__( 'Test mode, not blocked', 'vetter' ) . '</span>' : '',
 				esc_attr( wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $g['last'] ) ),
-				esc_html( self::ago( $g['last'] ) )
+				esc_html( self::ago( $g['last'] ) ),
+				$allow // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts above.
 			);
 		}
 		echo '</tbody></table>';
 		if ( count( $groups ) > 10 && $limit > 10 ) {
 			echo '</details>';
+		}
+		if ( ! $compact ) {
+			echo '</form>';
 		}
 	}
 
@@ -299,6 +417,10 @@ class Vetter_Admin {
 		}
 		$test  = Vetter_Plugin::is_test_mode();
 		$stats = Vetter_Plugin::stats( $test );
+		$alert = self::health_message();
+		if ( $alert ) {
+			echo '<div class="notice notice-warning inline"><p>' . esc_html( $alert ) . '</p></div>';
+		}
 		echo '<p class="vetter-figure"><strong>' . esc_html( number_format_i18n( $stats['week'] ) ) . '</strong> ';
 		echo $test ? esc_html__( 'requests would have been blocked in the last 7 days', 'vetter' ) : esc_html__( 'requests blocked in the last 7 days', 'vetter' );
 		echo '</p>';
@@ -337,6 +459,7 @@ class Vetter_Admin {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- display only.
 		$tab       = isset( $_GET['tab'] ) && 'settings' === sanitize_key( wp_unslash( $_GET['tab'] ) ) ? 'settings' : 'overview';
 		$refreshed = isset( $_GET['vetter_refreshed'] );
+		$added     = isset( $_GET['vetter_allowed'] ) ? sanitize_text_field( wp_unslash( $_GET['vetter_allowed'] ) ) : '';
 		// phpcs:enable
 		$s       = Vetter_Plugin::settings();
 		$status  = Vetter_Plugin::status();
@@ -360,16 +483,32 @@ class Vetter_Admin {
 			<?php if ( $refreshed && ! $status['error'] ) : ?>
 				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'The list is up to date.', 'vetter' ); ?></p></div>
 			<?php endif; ?>
+			<?php if ( Vetter_List::isIp( $added ) && Vetter_Plugin::is_allowed( $added ) ) : ?>
+				<div class="notice notice-success is-dismissible"><p>
+					<?php
+					/* translators: %s: IP address */
+					echo esc_html( sprintf( __( '%s is on your allow list, so Vetter won\'t block it.', 'vetter' ), $added ) );
+					?>
+					<a href="<?php echo esc_url( self::tab_url( 'settings' ) . '#vetter-allow' ); ?>"><?php esc_html_e( 'Edit the allow list', 'vetter' ); ?></a>
+				</p></div>
+			<?php endif; ?>
 			<?php if ( Vetter_Plugin::disabled() ) : ?>
 				<div class="notice notice-warning"><p><?php esc_html_e( 'VETTER_DISABLE is set in wp-config.php, so nothing is blocked or downloaded.', 'vetter' ); ?></p></div>
 			<?php endif; ?>
 			<?php if ( $listed && ! $allowed ) : ?>
-				<div class="notice notice-warning"><p>
-					<?php
-					/* translators: %s: the admin's IP address */
-					echo esc_html( sprintf( __( 'Your own IP (%s) is on the Vetter list. Add it to the allow list in Settings so you don\'t get locked out.', 'vetter' ), $ip ) );
-					?>
-				</p></div>
+				<div class="notice notice-warning vetter-error">
+					<p>
+						<?php
+						/* translators: %s: the admin's IP address */
+						echo esc_html( sprintf( __( 'Your own IP (%s) is on the Vetter list. Allow it so you don\'t get locked out.', 'vetter' ), $ip ) );
+						?>
+					</p>
+					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+						<input type="hidden" name="action" value="vetter_allow">
+						<?php wp_nonce_field( 'vetter_allow' ); ?>
+						<button class="button" name="vetter_ip" value="<?php echo esc_attr( $ip ); ?>"><?php esc_html_e( 'Allow my IP', 'vetter' ); ?></button>
+					</form>
+				</div>
 			<?php endif; ?>
 			<?php if ( $status['error'] || $stale ) : ?>
 				<div class="notice notice-error vetter-error">
@@ -486,7 +625,11 @@ class Vetter_Admin {
 					?>
 				</p>
 				<?php if ( $test ) : ?>
-					<p><a class="button button-primary" href="<?php echo esc_url( self::tab_url( 'settings' ) ); ?>"><?php esc_html_e( 'Turn on blocking in Settings', 'vetter' ); ?></a></p>
+					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+						<input type="hidden" name="action" value="vetter_turn_on">
+						<?php wp_nonce_field( 'vetter_turn_on' ); ?>
+						<button class="button button-primary" name="vetter_mode" value="block"><?php esc_html_e( 'Turn on blocking', 'vetter' ); ?></button>
+					</form>
 				<?php endif; ?>
 			</div>
 			<?php
@@ -600,8 +743,7 @@ class Vetter_Admin {
 				<div>
 					<p><label for="vetter-ip"><?php esc_html_e( 'Where to read the visitor\'s IP', 'vetter' ); ?></label>
 						<select id="vetter-ip" name="<?php echo esc_attr( $name ); ?>[ip_source]">
-							<option value="remote_addr" <?php selected( $s['ip_source'], 'remote_addr' ); ?>><?php esc_html_e( 'Direct connection (recommended)', 'vetter' ); ?></option>
-							<option value="cloudflare" <?php selected( $s['ip_source'], 'cloudflare' ); ?>><?php esc_html_e( 'Cloudflare', 'vetter' ); ?></option>
+							<option value="remote_addr" <?php selected( in_array( $s['ip_source'], array( 'remote_addr', 'cloudflare' ), true ) ); ?>><?php esc_html_e( 'Automatic, including Cloudflare (recommended)', 'vetter' ); ?></option>
 							<option value="xff" <?php selected( $s['ip_source'], 'xff' ); ?>><?php esc_html_e( 'Proxy, X-Forwarded-For header', 'vetter' ); ?></option>
 							<option value="x_real_ip" <?php selected( $s['ip_source'], 'x_real_ip' ); ?>><?php esc_html_e( 'Proxy, X-Real-IP header', 'vetter' ); ?></option>
 						</select>
@@ -613,7 +755,7 @@ class Vetter_Admin {
 							?>
 						</span></p>
 					<details><summary><?php esc_html_e( 'My IP is different', 'vetter' ); ?></summary>
-						<p><?php esc_html_e( 'Then your site is behind Cloudflare or another proxy, and Vetter is checking the proxy\'s IP instead of the visitor\'s. Choose Cloudflare if you use it. Otherwise, ask your host which header its proxy sets.', 'vetter' ); ?></p>
+						<p><?php esc_html_e( 'Then your site is behind a proxy, and Vetter is checking the proxy\'s IP instead of the visitor\'s. Ask your host which header its proxy sets, and choose it here. Cloudflare is detected automatically.', 'vetter' ); ?></p>
 						<p><?php esc_html_e( 'Visitors can\'t use this to fake their IP. Vetter only trusts these headers when the request really comes from Cloudflare or your own proxy.', 'vetter' ); ?></p>
 					</details>
 				</div>

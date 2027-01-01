@@ -19,8 +19,10 @@ class Vetter_Plugin {
 	const REFUSED  = 'vetter_refused'; // 1.0.0/1.0.1 total, folded into STATS.
 	const STATS    = 'vetter_stats';
 	const CRON     = 'vetter_refresh';
+	const WELCOME  = 'vetter_welcome'; // Set on activation: remind the owner once that Vetter is still off.
 	const MAX_AGE  = 7 * DAY_IN_SECONDS;  // Stop blocking when the list is older than this.
 	const LAZY_AGE = 2 * HOUR_IN_SECONDS; // Queue a refresh when the list is older than this.
+	const LATE_AGE = DAY_IN_SECONDS;      // Warn the owner when the list is older than this.
 	const MAX_BYTES   = 8 * MB_IN_BYTES;    // Refuse downloads larger than this (the largest Vetter list is under 1 MB).
 	const MAX_ENTRIES = 200000;             // Refuse lists with more entries than this.
 
@@ -142,10 +144,36 @@ class Vetter_Plugin {
 		if ( $xmlrpc ) {
 			self::enforce( 'xmlrpc' );
 		} elseif ( $is_post ) {
-			self::enforce( 'form' );
+			self::enforce( self::post_kind() );
 		} elseif ( 'site' === $settings['scope'] ) {
 			self::enforce( 'page' );
 		}
+	}
+
+	/**
+	 * What a POST request is for. Only used as a label in the log: every POST is checked either way.
+	 *
+	 * @return string login, comment, checkout or form.
+	 */
+	private static function post_kind() {
+		// phpcs:disable WordPress.Security.NonceVerification -- only looks at which fields exist, to label the request.
+		$script = isset( $GLOBALS['pagenow'] ) ? (string) $GLOBALS['pagenow'] : '';
+		if ( 'wp-login.php' === $script || isset( $_POST['woocommerce-login-nonce'] ) || isset( $_POST['woocommerce-register-nonce'] ) || isset( $_POST['woocommerce-lost-password-nonce'] ) ) {
+			return 'login';
+		}
+		if ( 'wp-comments-post.php' === $script ) {
+			return 'comment';
+		}
+		$ajax  = isset( $_GET['wc-ajax'] ) ? sanitize_key( wp_unslash( $_GET['wc-ajax'] ) ) : '';
+		$route = isset( $_GET['rest_route'] ) ? sanitize_text_field( wp_unslash( $_GET['rest_route'] ) ) : '';
+		if ( '' === $route && isset( $_SERVER['REQUEST_URI'] ) ) {
+			$route = (string) strtok( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ), '?' );
+		}
+		if ( 'checkout' === $ajax || isset( $_POST['woocommerce-process-checkout-nonce'] ) || isset( $_POST['woocommerce-pay-nonce'] ) || preg_match( '#/wc/store(/v\d+)?/checkout(/|$)#', $route ) ) {
+			return 'checkout';
+		}
+		// phpcs:enable
+		return 'form';
 	}
 
 	/**
@@ -182,7 +210,7 @@ class Vetter_Plugin {
 	/**
 	 * Refuse the request if the visitor's address is listed. In test mode, only note it.
 	 *
-	 * @param string $kind What the request was: login, xmlrpc, form or page.
+	 * @param string $kind What the request was; see kinds().
 	 */
 	public static function enforce( $kind = 'form' ) {
 		$ip = self::client_ip();
@@ -227,10 +255,12 @@ class Vetter_Plugin {
 	 */
 	public static function kinds() {
 		return array(
-			'login'  => __( 'Login', 'vetter' ),
-			'xmlrpc' => __( 'XML-RPC', 'vetter' ),
-			'form'   => __( 'Form or API change', 'vetter' ),
-			'page'   => __( 'Page view', 'vetter' ),
+			'login'    => __( 'Login', 'vetter' ),
+			'xmlrpc'   => __( 'XML-RPC', 'vetter' ),
+			'comment'  => __( 'Comment', 'vetter' ),
+			'checkout' => __( 'Checkout', 'vetter' ),
+			'form'     => __( 'Form or API change', 'vetter' ),
+			'page'     => __( 'Page view', 'vetter' ),
 		);
 	}
 
@@ -240,7 +270,7 @@ class Vetter_Plugin {
 	 * (settings page, dashboard widget) and by the hourly job.
 	 *
 	 * @param string $ip   Refused address.
-	 * @param string $kind login, xmlrpc, form or page.
+	 * @param string $kind What the request was; see kinds().
 	 * @param bool   $test Test mode: the request was let through.
 	 */
 	private static function log_refused( $ip, $kind, $test = false ) {
@@ -253,7 +283,7 @@ class Vetter_Plugin {
 			return;
 		}
 		// Plain keys, no translated labels: this can run before translations load.
-		$line = time() . ' ' . ( in_array( $kind, array( 'login', 'xmlrpc', 'form', 'page' ), true ) ? $kind : 'form' ) . ' ' . $ip . ( $test ? ' t' : '' ) . "\n";
+		$line = time() . ' ' . ( in_array( $kind, array( 'login', 'xmlrpc', 'comment', 'checkout', 'form', 'page' ), true ) ? $kind : 'form' ) . ' ' . $ip . ( $test ? ' t' : '' ) . "\n";
 		@file_put_contents( $file, $line, FILE_APPEND | LOCK_EX ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- best effort, never break the 403.
 	}
 
@@ -297,9 +327,32 @@ class Vetter_Plugin {
 			'today'  => isset( $days[ $today ] ) ? (int) $days[ $today ] : 0,
 			'week'   => $week,
 			'chart'  => $chart,
-			'recent' => isset( $stats['recent'] ) && is_array( $stats['recent'] ) ? $stats['recent'] : array(),
+			'recent' => self::recent_of( isset( $stats['recent'] ) && is_array( $stats['recent'] ) ? $stats['recent'] : array(), $test ),
 			'since'  => (int) $status['refused_since'],
 		);
+	}
+
+	/**
+	 * The 50 most recent entries of one mode, newest first.
+	 *
+	 * @param array $recent Rows of [time, ip, kind]; a fourth value marks test mode.
+	 * @param bool  $test   Test mode entries, or real blocks.
+	 * @return array
+	 */
+	private static function recent_of( $recent, $test ) {
+		$rows = array_filter(
+			$recent,
+			function ( $row ) use ( $test ) {
+				return is_array( $row ) && ! empty( $row[3] ) === $test;
+			}
+		);
+		usort(
+			$rows,
+			function ( $a, $b ) {
+				return $b[0] - $a[0];
+			}
+		);
+		return array_slice( $rows, 0, 50 );
 	}
 
 	/**
@@ -368,13 +421,7 @@ class Vetter_Plugin {
 							$recent[] = array( $time, $parts[2], $parts[1] );
 						}
 						if ( count( $recent ) > 200 ) {
-							usort(
-								$recent,
-								function ( $a, $b ) {
-									return $b[0] - $a[0];
-								}
-							);
-							$recent = array_slice( $recent, 0, 50 );
+							$recent = array_merge( self::recent_of( $recent, false ), self::recent_of( $recent, true ) );
 						}
 					}
 					flock( $handle, LOCK_UN );
@@ -384,18 +431,12 @@ class Vetter_Plugin {
 			}
 		}
 
-		// Keep 8 days of daily counts and the 50 most recent refusals, newest first.
+		// Keep 8 days of daily counts and the 50 most recent requests of each mode.
 		krsort( $days );
 		$days = array_slice( $days, 0, 8, true );
 		krsort( $test_days );
 		$test_days = array_slice( $test_days, 0, 8, true );
-		usort(
-			$recent,
-			function ( $a, $b ) {
-				return $b[0] - $a[0];
-			}
-		);
-		$recent = array_slice( $recent, 0, 50 );
+		$recent = array_merge( self::recent_of( $recent, false ), self::recent_of( $recent, true ) );
 
 		update_option(
 			self::STATS,
@@ -471,7 +512,7 @@ class Vetter_Plugin {
 	}
 
 	/**
-	 * Visitor address according to the "Client IP" setting.
+	 * Visitor address. Cloudflare is recognized on its own; other proxies are a setting.
 	 *
 	 * Proxy headers can be forged by anyone, so they are only read when the connection itself
 	 * comes from the proxy: Cloudflare's published ranges for CF-Connecting-IP, a local or private
@@ -488,7 +529,8 @@ class Vetter_Plugin {
 		$source = self::settings()['ip_source'];
 		$header = '';
 
-		if ( 'cloudflare' === $source && self::is_cloudflare( $remote ) && isset( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) {
+		// 'cloudflare' was a separate choice before 1.3.0.
+		if ( in_array( $source, array( 'remote_addr', 'cloudflare' ), true ) && isset( $_SERVER['HTTP_CF_CONNECTING_IP'] ) && self::is_cloudflare( $remote ) ) {
 			$header = trim( sanitize_text_field( wp_unslash( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) );
 		} elseif ( 'x_real_ip' === $source && self::is_trusted_proxy( $remote ) && isset( $_SERVER['HTTP_X_REAL_IP'] ) ) {
 			$header = trim( sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_REAL_IP'] ) ) );
@@ -522,6 +564,39 @@ class Vetter_Plugin {
 			$packed = Vetter_List::packText( self::CLOUDFLARE );
 		}
 		return Vetter_List::contains( $packed, $ip );
+	}
+
+	/**
+	 * Is the list being kept up to date?
+	 *
+	 * @return string off, ok, missing (never downloaded), late (over a day old) or paused (too old to use).
+	 */
+	public static function health() {
+		if ( empty( self::settings()['enabled'] ) || self::disabled() ) {
+			return 'off';
+		}
+		$status = self::status();
+		if ( empty( $status['fetched_at'] ) ) {
+			return 'missing';
+		}
+		$age = time() - (int) $status['fetched_at'];
+		if ( $age > self::MAX_AGE ) {
+			return 'paused';
+		}
+		return $age > self::LATE_AGE ? 'late' : 'ok';
+	}
+
+	/**
+	 * Does the stored list need a download now? No when the chosen list is in place and was checked recently.
+	 *
+	 * @return bool
+	 */
+	public static function needs_refresh() {
+		$status = self::status();
+		return self::list_url() !== $status['url']
+			|| $status['error']
+			|| ! is_readable( self::list_path() )
+			|| time() - (int) $status['checked_at'] > ( self::is_pro_list() ? 15 * MINUTE_IN_SECONDS : HOUR_IN_SECONDS );
 	}
 
 	/**
@@ -763,6 +838,9 @@ class Vetter_Plugin {
 	 */
 	public static function activate() {
 		self::schedule();
+		if ( empty( self::settings()['enabled'] ) ) {
+			update_option( self::WELCOME, 1, false );
+		}
 	}
 
 	/**
