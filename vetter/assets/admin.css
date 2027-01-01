@@ -23,12 +23,33 @@
 .vetter-error{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 20px}
 .vetter-error form{margin:6px 0}
 
-.vetter-summary,.vetter-start,.vetter-columns,.vetter-settings{background:#fff;border:1px solid var(--line)}
+.vetter-state,.vetter-summary,.vetter-start,.vetter-columns,.vetter-settings{background:#fff;border:1px solid var(--line)}
 .vetter-page h2{margin:0 0 20px;font-size:23px;line-height:1.25;font-weight:600;letter-spacing:-.01em;color:var(--ink)}
 .vetter-page h3{margin:0 0 14px;font-size:15px;font-weight:600;color:var(--ink)}
-.vetter-summary{display:grid;grid-template-columns:minmax(0,11fr) minmax(0,10fr);gap:32px;align-items:end;padding:32px 28px 28px}
-.vetter-page .vetter-summary h2{margin-bottom:6px}
-.vetter-page .vetter-covers{max-width:none;text-wrap:pretty;margin-bottom:24px;color:var(--ink2)}
+.vetter-summary{display:grid;grid-template-columns:minmax(0,11fr) minmax(0,10fr);gap:32px;align-items:end;padding:28px;border-top:0}
+.vetter-state{padding:30px 28px 26px}
+.vetter-state-line{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
+.vetter-page .vetter-state h2{margin:0}
+.vetter-page .vetter-covers{margin:8px 0 0;text-wrap:pretty;color:var(--ink2)}
+.vetter-state.is-on{background:var(--teal);border-color:var(--teal)}
+.vetter-page .vetter-state.is-on h2{color:#fff}
+.vetter-page .vetter-state.is-on .vetter-covers{color:#d5e6e7}
+.vetter-state.is-test{background:#fff8de;border-color:#ecd88b}
+.vetter-state.is-idle{background:#fcf0ee;border-color:#e5b9b2}
+.vetter-tag{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:3px;font-size:13px;line-height:1.45;font-weight:600;white-space:nowrap}
+.vetter-tag svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.vetter-tag.is-on{background:var(--teal);color:#fff}
+.vetter-tag.is-off{background:#ffe169;color:var(--ink)}
+.vetter-state .vetter-tag{padding:6px 13px 6px 10px;background:#fff;color:var(--teal);font-size:14px}
+.vetter-state .vetter-tag svg{width:17px;height:17px}
+.vetter-choice .vetter-tag{margin:-3px 0 -3px 10px;padding:1px 8px;vertical-align:middle}
+.vetter-choice input:not(:checked)+span .vetter-tag{display:none}
+@media (prefers-reduced-motion:no-preference){
+.vetter-tag.is-new{animation:vetter-tag .35s ease-out both}
+.vetter-tag.is-new path{stroke-dasharray:16;animation:vetter-check .45s .3s ease-out both}
+@keyframes vetter-tag{from{opacity:0;transform:scale(.85)}}
+@keyframes vetter-check{from{stroke-dashoffset:16}}
+}
 .vetter-figure{color:var(--ink2)}
 .vetter-page .vetter-figure{margin:0 0 4px;font-size:15px}
 .vetter-figure strong{display:block;font-size:48px;line-height:1.05;font-weight:600;letter-spacing:-.03em;color:var(--ink)}
@@ -103,7 +124,7 @@
 .vetter-header nav{order:3;width:100%}
 .vetter-header nav a{padding:12px 0 10px}
 .vetter-summary,.vetter-columns,.vetter-settings>section{grid-template-columns:minmax(0,1fr)}
-.vetter-summary{padding:24px 18px}
+.vetter-state,.vetter-summary{padding:22px 18px}
 .vetter-columns>section,.vetter-settings>section{padding:22px 18px;gap:14px}
 .vetter-columns>section+section{border-left:0;border-top:1px solid var(--line)}
 .vetter-table .vetter-ip{display:block;margin:0;font-size:12px}

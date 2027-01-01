@@ -181,7 +181,7 @@ class Vetter_Admin {
 		$settings['enabled'] = 1;
 		$settings['mode']    = isset( $_POST['vetter_mode'] ) && 'test' === sanitize_key( wp_unslash( $_POST['vetter_mode'] ) ) ? 'test' : 'block';
 		update_option( Vetter_Plugin::OPTION, $settings );
-		wp_safe_redirect( self::tab_url( 'overview' ) );
+		wp_safe_redirect( 'block' === $settings['mode'] ? add_query_arg( 'vetter_on', 1, self::tab_url( 'overview' ) ) : self::tab_url( 'overview' ) );
 		exit;
 	}
 
@@ -443,6 +443,21 @@ class Vetter_Admin {
 	}
 
 	/**
+	 * A small label that shows the current state.
+	 *
+	 * @param string $text    Label.
+	 * @param bool   $on      Blocking is on: with a check mark.
+	 * @param bool   $animate Draw the check mark, right after turning blocking on.
+	 */
+	private static function tag( $text, $on, $animate = false ) {
+		echo '<span class="vetter-tag ' . ( $on ? 'is-on' : 'is-off' ) . ( $animate ? ' is-new' : '' ) . '">';
+		if ( $on ) {
+			echo '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.4 3.4L13 4.8"/></svg>';
+		}
+		echo esc_html( $text ) . '</span>';
+	}
+
+	/**
 	 * The Vetter wordmark.
 	 */
 	private static function logo() {
@@ -595,22 +610,39 @@ class Vetter_Admin {
 	 * @param bool   $stale   Is the list too old to use.
 	 */
 	private static function render_overview( $s, $status, $ip, $listed, $allowed, $stale ) {
-		$test  = Vetter_Plugin::is_test_mode();
-		$stats = Vetter_Plugin::stats( $test );
+		$test    = Vetter_Plugin::is_test_mode();
+		$stats   = Vetter_Plugin::stats( $test );
+		$just_on = isset( $_GET['vetter_on'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only.
+		$look  = 'on';
 		if ( Vetter_Plugin::disabled() || $stale || empty( $status['fetched_at'] ) ) {
 			$state = __( 'Vetter is on, but it isn\'t blocking right now', 'vetter' );
+			$look  = 'idle';
 		} elseif ( $test ) {
 			$state = __( 'Test mode is on, so <mark>nothing is blocked</mark>', 'vetter' );
+			$look  = 'test';
 		} elseif ( 'site' === $s['scope'] ) {
 			$state = __( 'Vetter is protecting your whole site', 'vetter' );
 		} else {
 			$state = class_exists( 'WooCommerce' ) ? __( 'Vetter is protecting your logins, forms, and checkout', 'vetter' ) : __( 'Vetter is protecting your logins and forms', 'vetter' );
 		}
 		?>
+		<section class="vetter-state is-<?php echo esc_attr( $look ); ?>">
+			<div class="vetter-state-line">
+				<h2><?php echo wp_kses( $state, array( 'mark' => array() ) ); ?></h2>
+				<?php if ( 'on' === $look ) : ?>
+					<?php self::tag( __( 'Blocking enabled', 'vetter' ), true, $just_on ); ?>
+				<?php elseif ( 'test' === $look ) : ?>
+					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+						<input type="hidden" name="action" value="vetter_turn_on">
+						<?php wp_nonce_field( 'vetter_turn_on' ); ?>
+						<button class="button button-primary" name="vetter_mode" value="block"><?php esc_html_e( 'Turn on blocking', 'vetter' ); ?></button>
+					</form>
+				<?php endif; ?>
+			</div>
+			<p class="vetter-covers"><?php echo 'site' === $s['scope'] ? esc_html__( 'Covers every page WordPress creates, plus logins, comments, forms, and checkout.', 'vetter' ) : esc_html__( 'Covers the login page, registrations, password resets, comments, contact forms, checkout, XML-RPC, and REST API changes.', 'vetter' ); ?></p>
+		</section>
 		<section class="vetter-summary">
 			<div>
-				<h2><?php echo wp_kses( $state, array( 'mark' => array() ) ); ?></h2>
-				<p class="vetter-covers"><?php echo 'site' === $s['scope'] ? esc_html__( 'Covers every page WordPress creates, plus logins, comments, forms, and checkout.', 'vetter' ) : esc_html__( 'Covers the login page, registrations, password resets, comments, contact forms, checkout, XML-RPC, and REST API changes.', 'vetter' ); ?></p>
 				<p class="vetter-figure"><strong><?php echo esc_html( number_format_i18n( $stats['week'] ) ); ?></strong>
 					<?php echo $test ? esc_html__( 'requests would have been blocked in the last 7 days', 'vetter' ) : esc_html__( 'requests blocked in the last 7 days', 'vetter' ); ?></p>
 				<p class="vetter-note">
@@ -624,13 +656,6 @@ class Vetter_Admin {
 					}
 					?>
 				</p>
-				<?php if ( $test ) : ?>
-					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-						<input type="hidden" name="action" value="vetter_turn_on">
-						<?php wp_nonce_field( 'vetter_turn_on' ); ?>
-						<button class="button button-primary" name="vetter_mode" value="block"><?php esc_html_e( 'Turn on blocking', 'vetter' ); ?></button>
-					</form>
-				<?php endif; ?>
 			</div>
 			<?php
 			if ( $stats['week'] ) {
@@ -685,9 +710,9 @@ class Vetter_Admin {
 						<span><strong><?php esc_html_e( 'Turn Vetter on', 'vetter' ); ?></strong> <?php esc_html_e( 'Nothing is downloaded or blocked while this is off.', 'vetter' ); ?></span></label>
 					<fieldset><legend><?php esc_html_e( 'Mode', 'vetter' ); ?></legend>
 						<label class="vetter-choice"><input type="radio" name="<?php echo esc_attr( $name ); ?>[mode]" value="block" <?php checked( $s['mode'], 'block' ); ?>>
-							<span><strong><?php esc_html_e( 'Block listed IPs', 'vetter' ); ?></strong></span></label>
+							<span><strong><?php esc_html_e( 'Block listed IPs', 'vetter' ); ?><?php $s['enabled'] && 'block' === $s['mode'] && self::tag( __( 'Enabled', 'vetter' ), true ); ?></strong></span></label>
 						<label class="vetter-choice"><input type="radio" name="<?php echo esc_attr( $name ); ?>[mode]" value="test" <?php checked( $s['mode'], 'test' ); ?>>
-							<span><strong><?php esc_html_e( 'Test mode', 'vetter' ); ?></strong> <?php echo wp_kses( __( '<mark>Doesn\'t block anyone.</mark> Shows what would have been blocked, so you can review it first.', 'vetter' ), array( 'mark' => array() ) ); ?></span></label>
+							<span><strong><?php esc_html_e( 'Test mode', 'vetter' ); ?><?php $s['enabled'] && 'test' === $s['mode'] && self::tag( __( 'Blocking disabled', 'vetter' ), false ); ?></strong> <?php echo wp_kses( __( '<mark>Doesn\'t block anyone.</mark> Shows what would have been blocked, so you can review it first.', 'vetter' ), array( 'mark' => array() ) ); ?></span></label>
 					</fieldset>
 					<fieldset><legend><?php esc_html_e( 'What to protect', 'vetter' ); ?></legend>
 						<label class="vetter-choice"><input type="radio" name="<?php echo esc_attr( $name ); ?>[scope]" value="forms" <?php checked( $s['scope'], 'forms' ); ?>>
