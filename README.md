@@ -1,15 +1,18 @@
 # Vetter for WordPress
 
-Refuses logins, form posts and (optionally) all requests from addresses on the free
-[Vetter](https://vetter.sh) IP blocklist: attackers seen on real servers, websites and decoys, updated hourly.
+Keeps known attackers away from your logins, forms, and checkout, using the free
+[Vetter](https://vetter.sh) IP blocklist: up to 10,000 IPs caught attacking real servers, websites, and decoys.
 
-- **Logins and forms** (default): the login page on any method (log in, register, lost password),
-  XML-RPC, every login through other forms (`authenticate` filter, so shop account pages too), and
-  every request whose method is not GET, HEAD or OPTIONS: comments, contact forms, registrations,
-  checkout, admin-ajax and REST API changes.
-- **Whole site** (optional): every request.
+- **Logins, forms, and checkout** (default): the login page, registrations, password resets, comments, contact
+  forms, checkout, XML-RPC, and REST API changes. Technically, that's `wp-login.php`, every login through the
+  `authenticate` filter, and every request that isn't GET, HEAD, or OPTIONS. Listed IPs can still view your pages.
+- **Whole site** (optional): every request that reaches WordPress.
+- **Test mode**: blocks nothing and shows what would have been blocked.
 
-Off until you turn it on. Nothing is sent to Vetter: the plugin only downloads the list.
+It does nothing until you turn it on, and it only contacts Vetter to download the list. If you use Cloudflare or
+manage your own server, [use the list there instead](https://vetter.sh/setup/).
+
+![Overview tab with the last 7 days and recent blocks (example data)](docs/overview.png)
 
 ## Install
 
@@ -18,7 +21,7 @@ Off until you turn it on. Nothing is sent to Vetter: the plugin only downloads t
   *Plugins › Add New › Upload Plugin*.
 - **WP-CLI:** `wp plugin install vetter --activate`
 
-Then open **Settings › Vetter**, click **Turn on blocking**, or try **Test mode** first. The list downloads straight away.
+Then open **Settings › Vetter** and click **Turn on blocking**, or try **Test mode** first. The list downloads right away.
 
 ## Settings
 
@@ -26,25 +29,24 @@ Then open **Settings › Vetter**, click **Turn on blocking**, or try **Test mod
 |---|---|
 | Turn Vetter on | Off by default. Nothing is downloaded until it is on. |
 | List | All attacks 7 days (recommended), all attacks 30 days, WordPress attacks 7 days, website attacks 7 days, or a custom URL. |
-| Custom list URL | Your [Vetter Pro](https://vetter.sh/pro.html) list URL, or any https list with one IP or CIDR per line. |
+| Vetter Pro link | Your [Vetter Pro](https://vetter.sh/pro.html) list URL (checked every 15 minutes), or any https list with one IP or CIDR per line (checked every hour). |
 | Mode | Block listed IPs (default) or Test mode, which only records what would have been blocked. |
-| Protect | Logins and forms (recommended) or Whole site. |
+| What to protect | Logins, forms, and checkout (recommended) or Whole site. |
 | Allow list | Never blocked. One IP or CIDR per line, `#` comments. Local and private addresses are never blocked. |
-| Client IP | `REMOTE_ADDR` (default), Cloudflare `CF-Connecting-IP`, `X-Forwarded-For` or `X-Real-IP`. Headers are only trusted when the connection comes from the proxy itself: Cloudflare's published ranges for `CF-Connecting-IP`, a local or private address for the other two (for `X-Forwarded-For`, the right-most address that is not your proxy or Cloudflare). Otherwise `REMOTE_ADDR` is used, so visitors cannot fake their address. |
+| Visitor IPs | `REMOTE_ADDR` (default), Cloudflare `CF-Connecting-IP`, `X-Forwarded-For` or `X-Real-IP`. Headers are only trusted when the connection comes from the proxy itself: Cloudflare's published ranges for `CF-Connecting-IP`, a local or private address for the other two (for `X-Forwarded-For`, the right-most address that is not your proxy or Cloudflare). Otherwise `REMOTE_ADDR` is used, so visitors cannot fake their address. |
 
-The status box (always shown, and it says so when Vetter is off) shows requests refused today, in the last
-7 days and in total, entries loaded, when the list was generated and last checked, the last error, and your
-own IP (with a warning if it is listed). Below it, the 50 most recent blocks: time, IP, what it tried, and a
-link to why the IP is listed. Administrators also get a Dashboard widget.
+The **Overview** tab shows blocks over the last 7 days and in total, the 50 most recent blocks (IP, what it tried,
+and why it's listed), when the list was last checked, and your own IP, with a warning if it's listed. Administrators
+also get a Dashboard box.
 
 ## How it works
 
-- Hourly WP-Cron job downloads the list with `If-None-Match` / `If-Modified-Since`, so unchanged lists
-  cost one 304. If cron has not run for 2 hours, a refresh is queued (never during a visitor's request).
+- A WP-Cron job (hourly, or every 15 minutes with a Vetter Pro link) downloads the list with `If-None-Match` / `If-Modified-Since`, so unchanged lists
+  cost one 304. If cron is late, a refresh is queued (never during a visitor's request).
 - The list is stored as sorted, merged binary ranges in `wp-content/uploads/vetter/` under a random, unguessable file name
   (about 250 KB for 10,000 entries). A lookup is a binary search: no database queries.
 - Refused requests are logged by appending one short line to a small file (no database write per request,
-  capped at 2 MB); the hourly job, the settings page and the dashboard widget fold it into the stored stats
+  capped at 2 MB); the scheduled job, the settings page and the dashboard widget fold it into the stored stats
   (daily counts for 8 days, total, 50 most recent).
 - Fails open: a failed download keeps the previous list; a list older than 7 days pauses blocking.
 - Refused requests get HTTP 403 with a short page explaining how to check the address and ask for delisting.
