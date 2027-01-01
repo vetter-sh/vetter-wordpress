@@ -1,0 +1,108 @@
+/* Vetter admin page and Dashboard widget. Everything is scoped to .vetter-ui. */
+.vetter-ui{--ink:#121516;--ink2:#454d51;--ink3:#5f676b;--line:#dfe2e2;--teal:#0f5c63;--teal-dark:#0a454b;--tint:#e3eeef;color:var(--ink)}
+.vetter-ui a{color:var(--teal)}
+.vetter-ui a:hover{color:var(--teal-dark)}
+.vetter-ui a:focus-visible,.vetter-ui summary:focus-visible,.vetter-ui .button:focus-visible{outline:2px solid var(--teal);outline-offset:2px;box-shadow:none}
+.vetter-ui .vetter-note{color:var(--ink3);font-size:13px;line-height:1.5}
+.vetter-ui .vetter-ip{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;color:var(--ink);overflow-wrap:anywhere}
+.vetter-ui .button-primary{background:var(--teal);border-color:var(--teal);color:#fff}
+.vetter-ui .button-primary:hover,.vetter-ui .button-primary:focus{background:var(--teal-dark);border-color:var(--teal-dark);color:#fff}
+.vetter-ui .button:not(.button-primary){color:var(--teal);border-color:var(--teal);background:#fff}
+.vetter-ui .button:not(.button-primary):hover{color:var(--teal-dark);border-color:var(--teal-dark);background:var(--tint)}
+
+.vetter-page{max-width:1080px;font-size:14px;line-height:1.55}
+.vetter-page p{font-size:14px;margin:0 0 12px}
+.vetter-header{display:flex;align-items:center;gap:32px;padding:0 28px;background:#fff;border:1px solid var(--line);border-bottom:0}
+.vetter-logo{height:25px;width:auto;flex:none}
+.vetter-header nav{display:flex;gap:24px}
+.vetter-header nav a{display:block;padding:20px 0 17px;border-bottom:3px solid transparent;color:var(--ink2);font-weight:600;text-decoration:none}
+.vetter-header nav a[aria-current]{color:var(--ink);border-bottom-color:var(--teal)}
+.vetter-header .vetter-help{margin-left:auto}
+.vetter-page>.notice{margin:16px 0}
+.vetter-error{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 20px}
+.vetter-error form{margin:6px 0}
+
+.vetter-summary,.vetter-start,.vetter-columns,.vetter-settings{background:#fff;border:1px solid var(--line)}
+.vetter-page h2{margin:0 0 20px;font-size:23px;line-height:1.25;font-weight:600;letter-spacing:-.01em;color:var(--ink)}
+.vetter-page h3{margin:0 0 14px;font-size:15px;font-weight:600;color:var(--ink)}
+.vetter-summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:end;padding:32px 28px 28px}
+.vetter-figure{color:var(--ink2)}
+.vetter-page .vetter-figure{margin:0 0 4px;font-size:15px}
+.vetter-figure strong{display:block;font-size:48px;line-height:1.05;font-weight:600;letter-spacing:-.03em;color:var(--ink)}
+
+.vetter-chart{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;align-items:end;margin:0;padding:0;list-style:none}
+.vetter-chart li{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:146px;margin:0;color:var(--ink3);font-size:12px}
+.vetter-count{margin-bottom:5px;font-variant-numeric:tabular-nums;color:var(--ink2)}
+.vetter-bar{width:100%;max-width:34px;background:var(--teal);border-radius:3px 3px 0 0}
+.vetter-day{width:100%;margin-top:0;padding-top:6px;border-top:1px solid var(--line);text-align:center}
+.vetter-chart li:hover .vetter-bar{background:var(--teal-dark)}
+
+.vetter-columns{display:grid;grid-template-columns:minmax(0,1fr) 250px;border-top:0}
+.vetter-columns>section{padding:26px 28px 28px}
+.vetter-columns>section+section{border-left:1px solid var(--line)}
+.vetter-table{width:100%;border-collapse:collapse;font-size:14px}
+.vetter-table th{padding:0 12px 8px 0;text-align:left;font-weight:400;font-size:13px;color:var(--ink3);border-bottom:1px solid var(--line)}
+.vetter-table td{padding:11px 12px 11px 0;vertical-align:top;color:var(--ink2);border-bottom:1px solid var(--line)}
+.vetter-table tr:last-child td{border-bottom:0}
+.vetter-table td:last-child,.vetter-table th:last-child{padding-right:0;text-align:right;white-space:nowrap}
+.vetter-table .vetter-ip{margin-right:8px}
+.vetter-table td a{font-size:13px;white-space:nowrap}
+.vetter-table .vetter-note{display:block}
+.vetter-more{margin-top:14px}
+.vetter-more summary,.vetter-settings summary{cursor:pointer;color:var(--teal);font-weight:600;width:max-content}
+.vetter-more table{margin-top:12px}
+.vetter-empty{padding:22px 0;color:var(--ink2);max-width:52ch}
+.vetter-facts{margin:0}
+.vetter-facts dt{color:var(--ink3);font-size:13px}
+.vetter-facts dd{margin:1px 0 15px;font-weight:600}
+.vetter-facts dd .vetter-ip{display:block;font-weight:400}
+
+.vetter-start{padding:52px 28px 46px}
+.vetter-start h2{max-width:22ch;margin-bottom:14px;font-size:32px;letter-spacing:-.02em}
+.vetter-start p{max-width:62ch;color:var(--ink2);font-size:15px}
+.vetter-start form{display:flex;flex-wrap:wrap;gap:12px;margin:24px 0 18px}
+.vetter-start .vetter-note{font-size:13px}
+
+.vetter-settings>section{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;padding:28px;border-bottom:1px solid var(--line)}
+.vetter-settings>section>div{max-width:600px}
+.vetter-settings>section>div>:last-child{margin-bottom:0}
+.vetter-settings p>label,.vetter-settings legend{display:block;margin:0 0 6px;padding:0;font-weight:600;color:var(--ink)}
+.vetter-settings fieldset{margin:22px 0 0}
+.vetter-choice{display:flex;gap:10px;margin:0 0 10px;color:var(--ink2)}
+.vetter-choice input[type=checkbox],.vetter-choice input[type=radio]{flex:none;margin:3px 0 0}
+.vetter-choice strong{display:block;color:var(--ink);font-weight:600}
+.vetter-settings fieldset .vetter-choice strong{font-weight:500}
+.vetter-ui input[type=radio]:checked::before{background:var(--teal)}
+.vetter-ui input[type=radio]:checked{border-color:var(--teal);background:#fff}
+.vetter-ui input[type=checkbox]:checked{border-color:var(--teal);background-color:var(--teal)}
+.vetter-settings select,.vetter-settings textarea{display:block;width:340px;max-width:100%}
+.vetter-settings input[type=url]{display:block;width:100%}
+.vetter-settings p>.vetter-note{display:block;margin-top:7px}
+.vetter-settings details{margin-top:12px}
+.vetter-settings details p{margin:10px 0 0;color:var(--ink2)}
+.vetter-save{padding:20px 28px}
+.vetter-footer{margin:16px 0 0;color:var(--ink3);font-size:13px}
+.vetter-footer code{font-size:12px}
+
+#vetter_dashboard .vetter-figure{margin:4px 0 14px;font-size:14px}
+#vetter_dashboard .vetter-figure strong{font-size:34px}
+#vetter_dashboard .vetter-table{font-size:13px}
+#vetter_dashboard .vetter-table td{padding:8px 10px 8px 0}
+#vetter_dashboard .vetter-table .vetter-ip{display:block}
+
+@media (max-width:782px){
+.vetter-header{flex-wrap:wrap;gap:4px 20px;padding:16px 18px 0}
+.vetter-logo{width:auto}
+.vetter-header nav{order:3;width:100%}
+.vetter-header nav a{padding:12px 0 10px}
+.vetter-summary,.vetter-columns,.vetter-settings>section{grid-template-columns:minmax(0,1fr)}
+.vetter-summary{padding:24px 18px}
+.vetter-columns>section,.vetter-settings>section{padding:22px 18px;gap:14px}
+.vetter-columns>section+section{border-left:0;border-top:1px solid var(--line)}
+.vetter-table .vetter-ip{display:block;margin:0;font-size:12px}
+.vetter-table,.vetter-table td a{font-size:13px}
+.vetter-table td,.vetter-table th{padding-right:8px}
+.vetter-start{padding:34px 18px}
+.vetter-start h2{font-size:26px}
+.vetter-save{padding:18px}
+}

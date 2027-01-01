@@ -91,6 +91,7 @@ class Vetter_Plugin {
 	 */
 	public static function init() {
 		add_action( self::CRON, array( __CLASS__, 'refresh' ) );
+		add_filter( 'cron_schedules', array( __CLASS__, 'cron_schedules' ) ); // phpcs:ignore WordPress.WP.CronInterval.CronSchedulesInterval -- 15 minutes, only for Vetter Pro lists.
 		if ( self::disabled() ) {
 			return;
 		}
@@ -226,9 +227,9 @@ class Vetter_Plugin {
 	 */
 	public static function kinds() {
 		return array(
-			'login'  => __( 'Login page or login', 'vetter' ),
+			'login'  => __( 'Login', 'vetter' ),
 			'xmlrpc' => __( 'XML-RPC', 'vetter' ),
-			'form'   => __( 'Form post or API change', 'vetter' ),
+			'form'   => __( 'Form or API change', 'vetter' ),
 			'page'   => __( 'Page view', 'vetter' ),
 		);
 	}
@@ -272,7 +273,7 @@ class Vetter_Plugin {
 	 * Folds the pending log first.
 	 *
 	 * @param bool $test Counts for test mode (requests that would have been refused).
-	 * @return array{total:int, today:int, week:int, recent:array, since:int}
+	 * @return array{total:int, today:int, week:int, chart:array, recent:array, since:int}
 	 */
 	public static function stats( $test = false ) {
 		self::fold_log();
@@ -282,9 +283,12 @@ class Vetter_Plugin {
 		$tkey  = $test ? 'test_total' : 'total';
 		$days  = isset( $stats[ $dkey ] ) && is_array( $stats[ $dkey ] ) ? $stats[ $dkey ] : array();
 		$week  = 0;
-		for ( $i = 0; $i < 7; $i++ ) {
-			$key   = wp_date( 'Y-m-d', time() - $i * DAY_IN_SECONDS );
-			$week += isset( $days[ $key ] ) ? (int) $days[ $key ] : 0;
+		$chart = array();
+		for ( $i = 6; $i >= 0; $i-- ) {
+			$time          = time() - $i * DAY_IN_SECONDS;
+			$key           = wp_date( 'Y-m-d', $time );
+			$chart[ $key ] = isset( $days[ $key ] ) ? (int) $days[ $key ] : 0;
+			$week         += $chart[ $key ];
 		}
 		$today  = wp_date( 'Y-m-d' );
 		$status = self::status();
@@ -292,6 +296,7 @@ class Vetter_Plugin {
 			'total'  => isset( $stats[ $tkey ] ) ? (int) $stats[ $tkey ] : 0,
 			'today'  => isset( $days[ $today ] ) ? (int) $days[ $today ] : 0,
 			'week'   => $week,
+			'chart'  => $chart,
 			'recent' => isset( $stats['recent'] ) && is_array( $stats['recent'] ) ? $stats['recent'] : array(),
 			'since'  => (int) $status['refused_since'],
 		);
@@ -702,20 +707,54 @@ class Vetter_Plugin {
 	}
 
 	/**
+	 * Is the chosen list a Vetter Pro list? Pro lists are rebuilt every 15 minutes, the free ones every hour.
+	 *
+	 * @return bool
+	 */
+	public static function is_pro_list() {
+		$settings = self::settings();
+		return 'custom' === $settings['list'] && 0 === strpos( $settings['custom_url'], 'https://vetter.sh/pro/' );
+	}
+
+	/**
+	 * Add the 15-minute schedule.
+	 *
+	 * @param array $schedules WP-Cron schedules.
+	 * @return array
+	 */
+	public static function cron_schedules( $schedules ) {
+		$schedules['vetter_15min'] = array(
+			'interval' => 15 * MINUTE_IN_SECONDS,
+			'display'  => 'Every 15 minutes (Vetter Pro lists)',
+		);
+		return $schedules;
+	}
+
+	/**
+	 * Make sure the refresh job exists and runs at the right interval for the chosen list.
+	 */
+	public static function schedule() {
+		$want = self::is_pro_list() ? 'vetter_15min' : 'hourly';
+		if ( wp_get_schedule( self::CRON ) === $want ) {
+			return;
+		}
+		wp_clear_scheduled_hook( self::CRON );
+		wp_schedule_event( time() + ( self::is_pro_list() ? 15 * MINUTE_IN_SECONDS : HOUR_IN_SECONDS ), $want, self::CRON );
+	}
+
+	/**
 	 * If cron has not run for a while, queue a refresh (never downloads during a visitor's request).
 	 */
 	public static function maybe_queue_refresh() {
 		$status = self::status();
-		$stale  = time() - (int) $status['fetched_at'] > self::LAZY_AGE;
+		$stale  = time() - (int) $status['fetched_at'] > ( self::is_pro_list() ? 30 * MINUTE_IN_SECONDS : self::LAZY_AGE );
 		if ( ! $stale || time() - (int) $status['attempted_at'] <= 5 * MINUTE_IN_SECONDS ) {
 			return;
 		}
 		// Record the attempt now, so a site whose cron never runs queues one event per 5 minutes at most.
 		$status['attempted_at'] = time();
 		update_option( self::STATUS, $status, false );
-		if ( ! wp_next_scheduled( self::CRON ) ) {
-			wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', self::CRON );
-		}
+		self::schedule();
 		wp_schedule_single_event( time(), self::CRON );
 	}
 
@@ -723,9 +762,7 @@ class Vetter_Plugin {
 	 * Activation: schedule the hourly job. Nothing is downloaded until the owner enables Vetter.
 	 */
 	public static function activate() {
-		if ( ! wp_next_scheduled( self::CRON ) ) {
-			wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', self::CRON );
-		}
+		self::schedule();
 	}
 
 	/**

@@ -4,59 +4,64 @@ Tags: security, firewall, blocklist, brute force, login
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Blocks logins and form posts from IPs on the free Vetter blocklist: IPs caught attacking real servers. Updated hourly.
+Blocks IPs caught attacking other servers from your logins and forms, using the free Vetter blocklist. Updated every hour.
 
 == Description ==
 
-[Vetter](https://vetter.sh) is a free IP blocklist built from attacks on real servers, websites and decoys: WordPress login guessing, XML-RPC abuse, vulnerability probes, SSH and mail brute force. Addresses are listed only on direct evidence and expire on their own once the attacks stop.
+[Vetter](https://vetter.sh) is a free blocklist of IPs caught attacking real servers, websites and decoys. They were guessing WordPress logins, abusing XML-RPC, looking for security holes, or trying to break into SSH and mail accounts. An IP is only listed if we have direct evidence, and it drops off the list after the attacks stop.
 
-This plugin downloads the list once an hour and blocks listed IPs before WordPress does any real work.
+This plugin downloads the list and blocks those IPs on your site. You don't need an account or an email address.
 
 **What it protects**
 
-* **Logins and forms** (default): the login page (log in, register, lost password), XML-RPC, every login made through other forms (for example shop account pages), and every form submission or API change: any request that is not a plain page view. Comment spam, contact form abuse, fake registrations, card testing at checkout and REST API abuse from listed IPs all stop here.
-* **Whole site** (optional): listed IPs cannot load any page.
+* **Logins and forms** (default): the login page, XML-RPC, comments, contact forms, registrations, checkout and changes made through the REST API. Listed IPs can still read your pages.
+* **Whole site** (optional): listed IPs can't open any page that WordPress creates.
+
+**Is it right for your site?**
+
+It's a good fit for shared hosting, where you can't change the server's firewall. If you use Cloudflare or manage your own server, use the list there instead, because listed IPs are stopped before they reach WordPress. There are [setup guides](https://vetter.sh/setup/) for both.
+
+It isn't a full security plugin. It doesn't scan for malware or limit login attempts, and it can't stop an attacker who isn't on the list yet.
 
 **How it works**
 
-* Off until you turn it on. Nothing is downloaded before that.
-* Downloads only when the list has changed (ETag / Last-Modified), stores it as a compact file in your uploads folder, and checks an IP with a binary search: a fraction of a millisecond, no database queries.
-* Fails open: if a download fails, the previous list stays in use; if the list cannot be refreshed for 7 days, blocking pauses and the settings page says why.
-* Local and private IPs are never blocked, and you can add your own IPs or ranges to an allow list. The settings page warns you if your own IP is listed.
-* Works behind Cloudflare or a reverse proxy. Proxy headers are only trusted when the request really comes from that proxy, so visitors cannot fake their IP.
-* Pick the list: all attacks (7 or 30 days), WordPress attacks only, website attacks only, or a custom URL. [Vetter Pro](https://vetter.sh/pro.html) subscribers can paste their private list URL (complete lists, updated every 15 minutes).
+* It does nothing until you turn it on.
+* **Test mode** shows you what would be blocked, without blocking anyone.
+* It checks for a new list every hour, and only downloads it if something changed.
+* The list is saved on your own site, so checking a visitor's IP takes a fraction of a millisecond and doesn't use your database.
+* If a download fails, it keeps using the last good list. If it can't get a new one for 7 days, it stops blocking and tells you why on the settings page.
+* You can add your own IPs to an allow list. It warns you if your own IP is on the Vetter list.
+* You can see what it blocked, and why each IP is listed.
 
-**What it does not do**
-
-The plugin does not report anything to Vetter: no visitor data, no statistics, not even your site's URL. Its only contact with Vetter is downloading the list, which, like any download, shows your server's IP address (see External services below). It does not slow down page views in the default mode, and it does not touch your theme.
+You can choose between all attacks (7 or 30 days), WordPress attacks only, or website attacks only. If you have a [Vetter Pro](https://vetter.sh/pro.html) plan, you can paste your private link to use the complete list, and the plugin checks it every 15 minutes.
 
 == External services ==
 
 This plugin connects to **vetter.sh** to download the Vetter IP blocklist.
 
-* **What is sent and when:** once an hour (and when you save the settings or press "Refresh now"), and only after you turn the plugin on, your server makes one HTTPS GET request for the list file you chose, for example `https://vetter.sh/lists/vetter-all-7d.txt`. The request carries a User-Agent of the form `Vetter-WordPress/1.1.0 (+https://vetter.sh)` and, when a list was downloaded before, its ETag and Last-Modified values so unchanged lists are not downloaded again. No information about your site, your users or your visitors is sent. As with any web request, vetter.sh sees your server's IP address.
+* **What is sent and when:** nothing until you turn the plugin on. After that, your server requests the list file you chose, for example `https://vetter.sh/lists/vetter-all-7d.txt`, once an hour (every 15 minutes with a Vetter Pro link) and when you save the settings. The request includes the plugin's name and version, `Vetter-WordPress/1.2.0 (+https://vetter.sh)`, and the ETag and Last-Modified values of the list you already have, so it isn't downloaded again if nothing changed. No information about your visitors or your content is sent. As with any web request, vetter.sh sees your server's IP address.
 * **If you choose a custom URL,** the request goes to that URL instead.
 * **Service provider:** Vetter, https://vetter.sh. Terms of use: https://vetter.sh/terms.html. Privacy notice: https://vetter.sh/privacy.html.
 
-The list data is free for use on your own systems; resale or republishing is not allowed (see the terms).
+The list is free to use on your own systems. You can't resell or republish it (see the terms).
 
 == Installation ==
 
 1. Install and activate the plugin.
-2. Go to **Settings › Vetter**, check **Enable Vetter** and save. The list downloads straight away.
-3. If your site is behind Cloudflare or another proxy, set **Client IP** to match. Check that the status table shows your real IP.
+2. Go to **Settings › Vetter**, check **Enable Vetter** and save. The list downloads right away.
+3. Look at **Your IP** in the status table. If it isn't your real IP, your site is probably behind Cloudflare or another proxy. Change **Client IP** to match.
 
-**Emergency off switch:** add `define( 'VETTER_DISABLE', true );` to `wp-config.php`. Nothing is blocked or downloaded while it is set.
+**Emergency off switch:** add `define( 'VETTER_DISABLE', true );` to `wp-config.php`. Nothing is blocked or downloaded while it's there.
 
 == Frequently Asked Questions ==
 
 = Will it lock me out? =
 
-Not if your IP is on the allow list. The settings page shows your IP and warns you if it is listed. Local and private IPs are never blocked. If you are ever locked out, use the emergency off switch above.
+Only if your own IP is on the list, and the settings page warns you if it is. Add your IP to the allow list to be safe. If you ever get locked out, use the emergency off switch above.
 
 = Can I try it without blocking anyone? =
 
@@ -64,31 +69,31 @@ Yes. In **Settings › Vetter**, set **Mode** to **Test mode**. Nothing is block
 
 = Does it work with page caching? =
 
-In the default mode it does not need to: logins, form posts and API changes are never served from a page cache. In "Whole site" mode, pages served by a full-page cache (a caching plugin, the web server or a CDN) never reach WordPress, so listed visitors can still see cached pages. To block everything, use the list at the web server or firewall: guides for nginx, Apache, Cloudflare and others are at https://vetter.sh/setup/.
+Yes, in the default mode. Logins and forms aren't served from a page cache. In **Whole site** mode, a listed IP can still see pages that come from a cache (a caching plugin, your host or a CDN) and plain files such as images, because WordPress never sees those requests. To block everything, use the list in Cloudflare or your server's firewall: https://vetter.sh/setup/.
+
+= How often does it update? =
+
+Every hour for the free lists, and every 15 minutes with a Vetter Pro link. WordPress runs scheduled jobs when someone visits your site, so a very quiet site may update a little later.
 
 = How big is the list? =
 
-The free lists hold up to 10,000 IPs and ranges, the strongest first. Stored on disk that is about 250 KB.
+The free lists have up to 10,000 IPs and ranges, strongest first. That takes about 250 KB on your site.
 
-= An IP is listed by mistake. =
+= An IP is listed by mistake. What can I do? =
 
-Lists are built from direct evidence and entries expire once the attacks stop. To have an IP removed, email delist@vetter.sh. Meanwhile, add it to the allow list.
+Add it to your allow list, and email delist@vetter.sh to have it removed for everyone. Removal is free.
 
 = My proxy is on a shared private network. =
 
-By default, X-Forwarded-For and X-Real-IP are trusted from any local or private IP. If other machines you do not control share that network, list your proxy's exact IPs in `wp-config.php`, for example `define( 'VETTER_TRUSTED_PROXIES', '10.0.0.5, 10.0.0.6' );`. Then only those are trusted.
-
-= Where do I see what it blocked? =
-
-Settings › Vetter shows requests refused today, in the last 7 days and in total, and the 50 most recent blocks. Administrators also get a Vetter widget on the Dashboard. If your site is behind a CDN or firewall that already blocks the Vetter list, listed IPs are stopped there first, so the counts can stay at zero.
+By default, the plugin trusts X-Forwarded-For and X-Real-IP from any local or private IP. If you share that network with machines you don't control, list your proxy's exact IPs in `wp-config.php`, for example `define( 'VETTER_TRUSTED_PROXIES', '10.0.0.5, 10.0.0.6' );`. Then only those are trusted.
 
 = What does it store? =
 
-The downloaded list, your settings, daily counts for the last 8 days, a running total, and the time, IP and type of the 50 most recent refused requests, or in test mode the requests that would have been refused (attackers' IPs, kept on your own site for security). All of it stays on your own site; none of it is sent to Vetter or anyone else. The only outside request the plugin makes is the hourly list download described under External services. Uninstalling the plugin deletes all of it.
+Your settings, the list, daily counts for the last 8 days, a running total, and the time, IP and type of the 50 most recent requests it blocked (or would have blocked in Test mode). It all stays on your own site. Uninstalling the plugin deletes it.
 
 = Does it report attackers anywhere? =
 
-No. The plugin only downloads the list.
+No. It only downloads the list.
 
 == Screenshots ==
 
@@ -97,6 +102,12 @@ No. The plugin only downloads the list.
 3. The Dashboard widget with the latest blocks. (Example data)
 
 == Changelog ==
+
+= 1.2.0 =
+* With a Vetter Pro link, the plugin now checks for a new list every 15 minutes instead of every hour. Free lists are still checked every hour.
+* The status table shows how often the list is checked.
+* The refresh button only appears after a download fails.
+* Clearer description, FAQ and settings text.
 
 = 1.1.0 =
 * New: Test mode. Records what would have been blocked without blocking anything, so you can review the results before turning blocking on. Existing sites keep blocking as before.
