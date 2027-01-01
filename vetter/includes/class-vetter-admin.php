@@ -425,7 +425,21 @@ class Vetter_Admin {
 				<button class="button button-primary button-hero" name="vetter_mode" value="block"><?php esc_html_e( 'Turn on blocking', 'vetter' ); ?></button>
 				<button class="button button-hero" name="vetter_mode" value="test"><?php esc_html_e( 'Try Test mode first', 'vetter' ); ?></button>
 			</form>
-			<p class="vetter-note"><?php esc_html_e( 'Test mode doesn\'t block anyone. It only shows what would have been blocked. Turning Vetter on downloads the list from vetter.sh, and nothing about your visitors is sent.', 'vetter' ); ?></p>
+			<p class="vetter-note"><?php esc_html_e( 'Test mode doesn\'t block anyone. It only shows what would have been blocked.', 'vetter' ); ?></p>
+			<p class="vetter-note">
+				<?php
+				echo wp_kses(
+					__( 'Both options download the free IP blocklist from <a href="https://vetter.sh" target="_blank" rel="noopener">vetter.sh</a> and update it every hour. Nothing about your visitors is ever sent.', 'vetter' ),
+					array(
+						'a' => array(
+							'href'   => array(),
+							'target' => array(),
+							'rel'    => array(),
+						),
+					)
+				);
+				?>
+			</p>
 		</section>
 		<?php
 	}
