@@ -403,6 +403,7 @@ class Vetter_Plugin {
 				if ( $handle ) {
 					flock( $handle, LOCK_SH ); // Waits for a request still appending to it.
 					$kinds = self::kinds();
+					$dates = array(); // Date per quarter hour: working it out for every line is slow after a flood.
 					while ( false !== ( $line = fgets( $handle, 256 ) ) ) { // phpcs:ignore WordPress.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- line loop.
 						$parts = explode( ' ', trim( $line ) );
 						$test  = 4 === count( $parts ) && 't' === $parts[3];
@@ -410,7 +411,11 @@ class Vetter_Plugin {
 							continue;
 						}
 						$time = (int) $parts[0];
-						$day  = wp_date( 'Y-m-d', $time );
+						$slot = intdiv( $time, 15 * MINUTE_IN_SECONDS );
+						if ( ! isset( $dates[ $slot ] ) ) {
+							$dates[ $slot ] = wp_date( 'Y-m-d', $time );
+						}
+						$day = $dates[ $slot ];
 						if ( $test ) {
 							$test_days[ $day ] = ( isset( $test_days[ $day ] ) ? (int) $test_days[ $day ] : 0 ) + 1;
 							++$test_total;
@@ -420,7 +425,7 @@ class Vetter_Plugin {
 							++$total;
 							$recent[] = array( $time, $parts[2], $parts[1] );
 						}
-						if ( count( $recent ) > 200 ) {
+						if ( count( $recent ) > 2000 ) {
 							$recent = array_merge( self::recent_of( $recent, false ), self::recent_of( $recent, true ) );
 						}
 					}
