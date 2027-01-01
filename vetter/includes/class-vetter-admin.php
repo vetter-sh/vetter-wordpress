@@ -121,9 +121,14 @@ class Vetter_Admin {
 
 		$url               = isset( $input['custom_url'] ) ? trim( sanitize_text_field( $input['custom_url'] ) ) : '';
 		$out['custom_url'] = '' === $url ? '' : esc_url_raw( $url, array( 'https' ) );
+		// Only Vetter links since 1.3.0. Another link that was saved before then keeps working.
+		if ( '' !== $out['custom_url'] && 0 !== strpos( $out['custom_url'], 'https://vetter.sh/' ) && $out['custom_url'] !== $old['custom_url'] ) {
+			$out['custom_url'] = '';
+		}
 		if ( 'custom' === $out['list'] && '' === $out['custom_url'] ) {
-			add_settings_error( Vetter_Plugin::OPTION, 'vetter_url', __( 'Enter a list URL starting with https://, or choose one of the Vetter lists.', 'vetter' ) );
-			$out['list'] = $old['list'];
+			add_settings_error( Vetter_Plugin::OPTION, 'vetter_url', __( 'List not changed. Paste your Vetter Pro link, which starts with https://vetter.sh/, or choose one of the other lists.', 'vetter' ) );
+			$out['list']       = $old['list'];
+			$out['custom_url'] = $old['custom_url'];
 		}
 
 		$out['scope'] = ( isset( $input['scope'] ) && 'site' === $input['scope'] ) ? 'site' : 'forms';
@@ -734,7 +739,7 @@ class Vetter_Admin {
 						</select>
 						<span class="vetter-note"><?php esc_html_e( 'The recommended list is right for most sites. Free lists are checked for updates every hour.', 'vetter' ); ?></span></p>
 					<p id="vetter-url-row"<?php echo 'custom' === $s['list'] ? '' : ' class="hidden"'; ?>>
-						<label for="vetter-url"><?php esc_html_e( 'Vetter Pro link', 'vetter' ); ?></label>
+						<label for="vetter-url"><?php esc_html_e( 'Your Vetter Pro link', 'vetter' ); ?></label>
 						<input type="url" id="vetter-url" class="code" name="<?php echo esc_attr( $name ); ?>[custom_url]" value="<?php echo esc_attr( $s['custom_url'] ); ?>" placeholder="https://vetter.sh/pro/…/vetter-all-7d.txt">
 						<span class="vetter-note">
 							<?php
@@ -749,7 +754,6 @@ class Vetter_Admin {
 								)
 							);
 							?>
-							<br><?php esc_html_e( 'Any other https link to a plain text list, with one IP or range per line, works too. Those are checked every hour.', 'vetter' ); ?>
 						</span></p>
 				</div>
 			</section>
@@ -768,7 +772,7 @@ class Vetter_Admin {
 				<div>
 					<p><label for="vetter-ip"><?php esc_html_e( 'Where to read the visitor\'s IP', 'vetter' ); ?></label>
 						<select id="vetter-ip" name="<?php echo esc_attr( $name ); ?>[ip_source]">
-							<option value="remote_addr" <?php selected( in_array( $s['ip_source'], array( 'remote_addr', 'cloudflare' ), true ) ); ?>><?php esc_html_e( 'Automatic, including Cloudflare (recommended)', 'vetter' ); ?></option>
+							<option value="remote_addr" <?php selected( in_array( $s['ip_source'], array( 'remote_addr', 'cloudflare' ), true ) ); ?>><?php esc_html_e( 'Automatic (recommended)', 'vetter' ); ?></option>
 							<option value="xff" <?php selected( $s['ip_source'], 'xff' ); ?>><?php esc_html_e( 'Proxy, X-Forwarded-For header', 'vetter' ); ?></option>
 							<option value="x_real_ip" <?php selected( $s['ip_source'], 'x_real_ip' ); ?>><?php esc_html_e( 'Proxy, X-Real-IP header', 'vetter' ); ?></option>
 						</select>

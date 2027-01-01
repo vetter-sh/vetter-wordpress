@@ -49,7 +49,7 @@ You can choose between all attacks (7 or 30 days), WordPress attacks only, or we
 This plugin connects to **vetter.sh** to download the Vetter IP blocklist.
 
 * **What is sent and when:** nothing until you turn the plugin on. After that, your server requests the list file you chose, for example `https://vetter.sh/lists/vetter-all-7d.txt`, once an hour (every 15 minutes with a Vetter Pro link) and when you save the settings. The request includes the plugin's name and version, `Vetter-WordPress/1.3.0 (+https://vetter.sh)`, and the ETag and Last-Modified values of the list you already have, so it isn't downloaded again if nothing changed. No information about your visitors or your content is sent. As with any web request, vetter.sh sees your server's IP address.
-* **If you choose a custom URL,** the request goes to that URL instead.
+* **If you set up a link to another site before version 1.3.0,** the request goes to that site instead.
 * **Service provider:** Vetter, https://vetter.sh. Terms of use: https://vetter.sh/terms.html. Privacy notice: https://vetter.sh/privacy.html.
 
 The list is free to use on your own systems. You can't resell or republish it (see the terms).
@@ -116,6 +116,8 @@ No. It only downloads the list.
 * A warning on the Dashboard and in Site Health if the list stops updating.
 * Turn on blocking from Test mode with one click. Test results and real blocks are now listed separately.
 * Added a one-time reminder after activation, since Vetter doesn't do anything until you turn it on.
+* New look for Overview and Settings, so you can see right away whether blocking is on.
+* The Vetter Pro list option now only accepts Vetter links. If you already use another link, it keeps working.
 * Saving settings is faster. The list is only downloaded again when needed.
 
 = 1.2.0 =

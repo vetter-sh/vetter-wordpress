@@ -43,7 +43,7 @@ class Vetter_Plugin {
 			'all-30d'      => array( __( 'All attacks, last 30 days', 'vetter' ), 'https://vetter.sh/lists/vetter-all-30d.txt' ),
 			'wordpress-7d' => array( __( 'WordPress attacks only, last 7 days', 'vetter' ), 'https://vetter.sh/lists/vetter-wordpress-7d.txt' ),
 			'web-7d'       => array( __( 'Website attacks only, last 7 days', 'vetter' ), 'https://vetter.sh/lists/vetter-web-7d.txt' ),
-			'custom'       => array( __( 'Vetter Pro list (paste your URL)', 'vetter' ), '' ),
+			'custom'       => array( __( 'Vetter Pro list (paste your link)', 'vetter' ), '' ),
 		);
 	}
 

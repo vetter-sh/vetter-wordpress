@@ -28,16 +28,16 @@ Then open **Settings › Vetter** and click **Turn on blocking**, or try **Test 
 | Setting | |
 |---|---|
 | Turn Vetter on | Off by default. Nothing is downloaded until it is on. |
-| List | All attacks 7 days (recommended), all attacks 30 days, WordPress attacks 7 days, website attacks 7 days, or a custom URL. |
-| Vetter Pro link | Your [Vetter Pro](https://vetter.sh/pro.html) list URL (checked every 15 minutes), or any https list with one IP or CIDR per line (checked every hour). |
+| List | All attacks 7 days (recommended), all attacks 30 days, WordPress attacks 7 days, website attacks 7 days, or your Vetter Pro list. |
+| Vetter Pro link | Your [Vetter Pro](https://vetter.sh/pro.html) link, checked every 15 minutes. Only `https://vetter.sh/` links are accepted. |
 | Mode | Block listed IPs (default) or Test mode, which only records what would have been blocked. |
 | What to protect | Logins, forms, and checkout (recommended) or Whole site. |
 | Allow list | Never blocked. One IP or CIDR per line, `#` comments. Local and private addresses are never blocked. |
-| Visitor IPs | `REMOTE_ADDR` (default), Cloudflare `CF-Connecting-IP`, `X-Forwarded-For` or `X-Real-IP`. Headers are only trusted when the connection comes from the proxy itself: Cloudflare's published ranges for `CF-Connecting-IP`, a local or private address for the other two (for `X-Forwarded-For`, the right-most address that is not your proxy or Cloudflare). Otherwise `REMOTE_ADDR` is used, so visitors cannot fake their address. |
+| Visitor IPs | Automatic (default): `REMOTE_ADDR`, or `CF-Connecting-IP` when the connection comes from Cloudflare. For other proxies, choose `X-Forwarded-For` or `X-Real-IP`. Headers are only trusted when the connection comes from the proxy itself: Cloudflare's published ranges for `CF-Connecting-IP`, a local or private address for the other two (for `X-Forwarded-For`, the right-most address that is not your proxy or Cloudflare). Otherwise `REMOTE_ADDR` is used, so visitors cannot fake their address. |
 
 The **Overview** tab shows blocks over the last 7 days and in total, the 50 most recent blocks (IP, what it tried,
-and why it's listed), when the list was last checked, and your own IP, with a warning if it's listed. Administrators
-also get a Dashboard box.
+and why it's listed), when the list was last checked, and your own IP, with a warning if it's listed. You can
+allow any IP with one click. Administrators also get a Dashboard box. The box and Site Health warn you if the list stops updating.
 
 ## How it works
 
@@ -47,7 +47,7 @@ also get a Dashboard box.
   (about 250 KB for 10,000 entries). A lookup is a binary search: no database queries.
 - Refused requests are logged by appending one short line to a small file (no database write per request,
   capped at 2 MB); the scheduled job, the settings page and the dashboard widget fold it into the stored stats
-  (daily counts for 8 days, total, 50 most recent).
+  (daily counts for 8 days, total, 50 most recent, kept separately for Test mode).
 - Fails open: a failed download keeps the previous list; a list older than 7 days pauses blocking.
 - Refused requests get HTTP 403 with a short page explaining how to check the address and ask for delisting.
 
