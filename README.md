@@ -29,7 +29,7 @@ Then open **Settings › Vetter** and click **Turn on blocking**, or try **Test 
 |---|---|
 | Turn Vetter on | Off by default. Nothing is downloaded until it is on. |
 | List | All attacks 7 days (recommended), all attacks 30 days, WordPress attacks 7 days, website attacks 7 days, or your Vetter Pro list. |
-| Vetter Pro link | Your [Vetter Pro](https://vetter.sh/pro.html) link, checked every 15 minutes. Only `https://vetter.sh/` links are accepted. |
+| Vetter Pro link | Your [Vetter Pro](https://vetter.sh/pro.html) link, which starts with `https://vetter.sh/`. It's checked when you save it, and the list updates every 15 minutes. |
 | Mode | Block listed IPs (default) or Test mode, which only records what would have been blocked. |
 | What to protect | Logins, forms, and checkout (recommended) or Whole site. |
 | Allow list | Never blocked. One IP or CIDR per line, `#` comments. Local and private addresses are never blocked. |

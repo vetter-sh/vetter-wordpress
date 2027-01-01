@@ -117,7 +117,7 @@ No. It only downloads the list.
 * Turn on blocking from Test mode with one click. Test results and real blocks are now listed separately.
 * Added a one-time reminder after activation, since Vetter doesn't do anything until you turn it on.
 * New look for Overview and Settings, so you can see right away whether blocking is on.
-* The Vetter Pro list option now only accepts Vetter links. If you already use another link, it keeps working.
+* Your Vetter Pro link is now checked when you save it, so you know right away if something is wrong with it.
 * Saving settings is faster. The list is only downloaded again when needed.
 
 = 1.2.0 =
