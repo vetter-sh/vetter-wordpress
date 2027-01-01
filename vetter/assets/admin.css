@@ -25,9 +25,9 @@
 .vetter-summary,.vetter-start,.vetter-columns,.vetter-settings{background:#fff;border:1px solid var(--line)}
 .vetter-page h2{margin:0 0 20px;font-size:23px;line-height:1.25;font-weight:600;letter-spacing:-.01em;color:var(--ink)}
 .vetter-page h3{margin:0 0 14px;font-size:15px;font-weight:600;color:var(--ink)}
-.vetter-summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:end;padding:32px 28px 28px}
+.vetter-summary{display:grid;grid-template-columns:minmax(0,11fr) minmax(0,10fr);gap:32px;align-items:end;padding:32px 28px 28px}
 .vetter-page .vetter-summary h2{margin-bottom:6px}
-.vetter-page .vetter-covers{max-width:46ch;margin-bottom:24px;color:var(--ink2)}
+.vetter-page .vetter-covers{max-width:none;text-wrap:pretty;margin-bottom:24px;color:var(--ink2)}
 .vetter-figure{color:var(--ink2)}
 .vetter-page .vetter-figure{margin:0 0 4px;font-size:15px}
 .vetter-figure strong{display:block;font-size:48px;line-height:1.05;font-weight:600;letter-spacing:-.03em;color:var(--ink)}
