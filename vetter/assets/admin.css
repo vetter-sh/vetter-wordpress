@@ -61,9 +61,9 @@
 
 .vetter-start{padding:52px 28px 46px}
 .vetter-start h2{max-width:26ch;margin-bottom:14px;font-size:32px;letter-spacing:-.02em}
-.vetter-start p{max-width:62ch;color:var(--ink2);font-size:15px}
+.vetter-start p{max-width:62ch;text-wrap:pretty;color:var(--ink2);font-size:15px}
 .vetter-start form{display:flex;flex-wrap:wrap;gap:12px;margin:24px 0 18px}
-.vetter-start .vetter-note{font-size:13px}
+.vetter-start .vetter-note{max-width:none;margin-bottom:4px;font-size:13px}
 
 .vetter-settings>section{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;padding:28px;border-bottom:1px solid var(--line)}
 .vetter-settings>section>div{max-width:600px}
