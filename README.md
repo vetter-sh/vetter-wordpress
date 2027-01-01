@@ -18,13 +18,13 @@ Off until you turn it on. Nothing is sent to Vetter: the plugin only downloads t
   *Plugins › Add New › Upload Plugin*.
 - **WP-CLI:** `wp plugin install vetter --activate`
 
-Then open **Settings › Vetter**, check **Enable Vetter** and save. The list downloads straight away.
+Then open **Settings › Vetter**, click **Turn on blocking**, or try **Test mode** first. The list downloads straight away.
 
 ## Settings
 
 | Setting | |
 |---|---|
-| Enable Vetter | Off by default. Nothing is downloaded until it is on. |
+| Turn Vetter on | Off by default. Nothing is downloaded until it is on. |
 | List | All attacks 7 days (recommended), all attacks 30 days, WordPress attacks 7 days, website attacks 7 days, or a custom URL. |
 | Custom list URL | Your [Vetter Pro](https://vetter.sh/pro.html) list URL, or any https list with one IP or CIDR per line. |
 | Mode | Block listed IPs (default) or Test mode, which only records what would have been blocked. |

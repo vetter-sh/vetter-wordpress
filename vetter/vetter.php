@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Vetter
  * Plugin URI:        https://vetter.sh/setup/wordpress/
- * Description:       Blocks logins, form posts and (optionally) all requests from IPs on the free Vetter blocklist, updated hourly.
+ * Description:       Blocks known attackers from your logins, comments, forms, and checkout with the free Vetter IP blocklist, updated every hour.
  * Version:           1.2.0
  * Requires at least: 6.0
  * Requires PHP:      7.4

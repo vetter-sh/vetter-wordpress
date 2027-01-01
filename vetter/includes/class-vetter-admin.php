@@ -417,15 +417,15 @@ class Vetter_Admin {
 	private static function render_start() {
 		?>
 		<section class="vetter-start">
-			<h2><?php esc_html_e( 'Keep known attackers away from your logins and forms', 'vetter' ); ?></h2>
-			<p><?php esc_html_e( 'Vetter checks every login, comment and form post against a list of up to 10,000 IPs caught attacking other servers. Visitors who aren\'t on the list won\'t notice a thing.', 'vetter' ); ?></p>
+			<h2><?php esc_html_e( 'Keep known attackers away from your logins, forms, and checkout', 'vetter' ); ?></h2>
+			<p><?php esc_html_e( 'Vetter checks every login, registration, comment, contact form, and checkout against a list of up to 10,000 IPs caught attacking other servers. Visitors who aren\'t on the list won\'t notice a thing.', 'vetter' ); ?></p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<input type="hidden" name="action" value="vetter_turn_on">
 				<?php wp_nonce_field( 'vetter_turn_on' ); ?>
 				<button class="button button-primary button-hero" name="vetter_mode" value="block"><?php esc_html_e( 'Turn on blocking', 'vetter' ); ?></button>
 				<button class="button button-hero" name="vetter_mode" value="test"><?php esc_html_e( 'Try Test mode first', 'vetter' ); ?></button>
 			</form>
-			<p class="vetter-note"><?php esc_html_e( 'Test mode blocks nobody. It shows you what would have been blocked. Turning Vetter on downloads the list from vetter.sh, and nothing about your visitors is sent.', 'vetter' ); ?></p>
+			<p class="vetter-note"><?php esc_html_e( 'Test mode doesn\'t block anyone. It only shows what would have been blocked. Turning Vetter on downloads the list from vetter.sh, and nothing about your visitors is sent.', 'vetter' ); ?></p>
 		</section>
 		<?php
 	}
@@ -450,12 +450,13 @@ class Vetter_Admin {
 		} elseif ( 'site' === $s['scope'] ) {
 			$state = __( 'Vetter is protecting your whole site', 'vetter' );
 		} else {
-			$state = __( 'Vetter is protecting your logins and forms', 'vetter' );
+			$state = class_exists( 'WooCommerce' ) ? __( 'Vetter is protecting your logins, forms, and checkout', 'vetter' ) : __( 'Vetter is protecting your logins and forms', 'vetter' );
 		}
 		?>
 		<section class="vetter-summary">
 			<div>
 				<h2><?php echo esc_html( $state ); ?></h2>
+				<p class="vetter-covers"><?php echo 'site' === $s['scope'] ? esc_html__( 'Covers every page WordPress creates, plus logins, comments, forms, and checkout.', 'vetter' ) : esc_html__( 'Covers the login page, registrations, password resets, comments, contact forms, checkout, XML-RPC, and REST API changes.', 'vetter' ); ?></p>
 				<p class="vetter-figure"><strong><?php echo esc_html( number_format_i18n( $stats['week'] ) ); ?></strong>
 					<?php echo $test ? esc_html__( 'requests would have been blocked in the last 7 days', 'vetter' ) : esc_html__( 'requests blocked in the last 7 days', 'vetter' ); ?></p>
 				<p class="vetter-note">
@@ -528,11 +529,11 @@ class Vetter_Admin {
 						<label class="vetter-choice"><input type="radio" name="<?php echo esc_attr( $name ); ?>[mode]" value="block" <?php checked( $s['mode'], 'block' ); ?>>
 							<span><strong><?php esc_html_e( 'Block listed IPs', 'vetter' ); ?></strong></span></label>
 						<label class="vetter-choice"><input type="radio" name="<?php echo esc_attr( $name ); ?>[mode]" value="test" <?php checked( $s['mode'], 'test' ); ?>>
-							<span><strong><?php esc_html_e( 'Test mode', 'vetter' ); ?></strong> <?php esc_html_e( 'Blocks nobody. Shows what would have been blocked, so you can review it first.', 'vetter' ); ?></span></label>
+							<span><strong><?php esc_html_e( 'Test mode', 'vetter' ); ?></strong> <?php esc_html_e( 'Doesn\'t block anyone. Shows what would have been blocked, so you can review it first.', 'vetter' ); ?></span></label>
 					</fieldset>
 					<fieldset><legend><?php esc_html_e( 'What to protect', 'vetter' ); ?></legend>
 						<label class="vetter-choice"><input type="radio" name="<?php echo esc_attr( $name ); ?>[scope]" value="forms" <?php checked( $s['scope'], 'forms' ); ?>>
-							<span><strong><?php esc_html_e( 'Logins and forms (recommended)', 'vetter' ); ?></strong> <?php esc_html_e( 'The login page, XML-RPC, comments, contact forms, registrations and checkout. Listed IPs can still read your pages.', 'vetter' ); ?></span></label>
+							<span><strong><?php esc_html_e( 'Logins, forms, and checkout (recommended)', 'vetter' ); ?></strong> <?php esc_html_e( 'Also covers registrations, password resets, comments, XML-RPC, and REST API changes. Listed IPs can still view your pages.', 'vetter' ); ?></span></label>
 						<label class="vetter-choice"><input type="radio" name="<?php echo esc_attr( $name ); ?>[scope]" value="site" <?php checked( $s['scope'], 'site' ); ?>>
 							<span><strong><?php esc_html_e( 'Whole site', 'vetter' ); ?></strong> <?php esc_html_e( 'Listed IPs can\'t open any page. Cached pages and plain files, such as images, never reach WordPress, so they can\'t be blocked here.', 'vetter' ); ?></span></label>
 					</fieldset>
