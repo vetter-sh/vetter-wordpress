@@ -42,7 +42,7 @@
 .vetter-tag.is-off{background:#ffe169;color:var(--ink)}
 .vetter-state .vetter-tag{padding:6px 13px 6px 10px;background:#fff;color:var(--teal);font-size:14px}
 .vetter-state .vetter-tag svg{width:17px;height:17px}
-.vetter-choice .vetter-tag{margin:-3px 0 -3px 10px;padding:1px 8px;vertical-align:middle}
+.vetter-choice .vetter-tag{position:relative;top:-2px;margin:-3px 0 -3px 10px;padding:1px 8px;vertical-align:middle}
 .vetter-choice input:not(:checked)+span .vetter-tag{display:none}
 @media (prefers-reduced-motion:no-preference){
 .vetter-tag.is-new{animation:vetter-tag .35s ease-out both}
