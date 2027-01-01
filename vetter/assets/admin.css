@@ -3,6 +3,7 @@
 .vetter-ui a{color:var(--teal)}
 .vetter-ui a:hover{color:var(--teal-dark)}
 .vetter-ui a:focus-visible,.vetter-ui summary:focus-visible,.vetter-ui .button:focus-visible{outline:2px solid var(--teal);outline-offset:2px;box-shadow:none}
+.vetter-ui mark{padding:.05em .25em;background:#ffe169;color:var(--ink);border-radius:2px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .vetter-ui .vetter-note{color:var(--ink3);font-size:13px;line-height:1.5}
 .vetter-ui .vetter-ip{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;color:var(--ink);overflow-wrap:anywhere}
 .vetter-ui .button-primary{background:var(--teal);border-color:var(--teal);color:#fff}
